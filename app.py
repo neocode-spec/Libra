@@ -21,7 +21,7 @@ import json
 import time
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 
 import firebase_admin
@@ -117,6 +117,12 @@ def get_supabase() -> SupabaseClient:
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
+@app.route("/")
+def index():
+    # Serves index.html from the same folder as app.py
+    return send_from_directory(os.path.dirname(os.path.abspath(__file__)), "index.html")
+
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
@@ -299,6 +305,17 @@ def _call_groq(groq_key: str, system_prompt: str, messages: list, model_name: st
             "current figures.)*"
         )
     return reply
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(e):
+    # Return the real reason as JSON instead of a blank HTML 500 page,
+    # so the frontend can show what actually went wrong.
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    app.logger.exception("Unhandled error")
+    return jsonify({"error": f"Backend error: {type(e).__name__}: {e}"}), 500
 
 
 @app.route("/healthz", methods=["GET"])

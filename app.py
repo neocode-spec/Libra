@@ -10,6 +10,7 @@ import re
 import ast
 import json
 import math
+import base64
 import operator
 import threading
 from datetime import datetime, timedelta, timezone
@@ -20,15 +21,18 @@ from firebase_admin import credentials, auth as firebase_auth
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from supabase import create_client
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 28 * 1024 * 1024  # 28 MB max request payload (base64 overhead)
 CORS(app)  # tighten to your frontend origin once it's live
 
 DAILY_MESSAGE_LIMIT = 15
 MAX_MEMORIES_PER_USER = 60
 MAX_NEW_MEMORIES_PER_TURN = 3
 MAX_FACT_LENGTH = 220
+MAX_ATTACHMENTS = 4
+MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
 
@@ -37,7 +41,11 @@ For an idea, decision or scenario, follow all four steps:
 2. WHAT-IF PROBABILITY SIMULATION - ground it in current conditions; explain concretely what can go wrong, with probability-weighted reasoning where possible.
 2i. BRAINSTORM - build solutions and mitigations for every weakness with the user.
 3. CONCLUSION - a clear verdict tying it together and helping the user act with clarity instead of hype.
-For a plain calculation or factual question, just answer it directly.
+For a plain calculation, document summary, image check, or factual question, just answer it directly.
+
+Vision & Document Analysis:
+- When the user attaches images, PDFs, Word/Excel/PowerPoint/OpenDocument files, CSVs, or text files, inspect them carefully, extract key figures accurately, and ground your analysis in what is actually inside the file.
+- If a figure or text in an image/scan is blurry or illegible, say so plainly instead of guessing.
 
 Math & Financial Accuracy (MANDATORY):
 - NEVER compute powers, exponents, compound interest, annuities, roots, logarithms, FX conversions, NPV/IRR, amortization, break-even points, multi-step arithmetic, differences, percentages, or table totals mentally.
@@ -59,11 +67,11 @@ Formatting:
 - Inside LaTeX write a dollar sign as \\$ and naira as \\text{₦}.
 - In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ in LaTeX dollar signs."""
 
-MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet so an advisory AI can remember them in future chats.
+MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet (including facts revealed inside attached documents/images) so an advisory AI can remember them in future chats.
 
 Rules:
 - Return ONLY a valid JSON array of concise third-person fact strings (e.g. ["User is building Libra, an AI advisory app", "User's primary currency is Nigerian Naira (₦)"]).
-- Extract ONLY facts the user clearly revealed about themselves: name/role, location, currency, businesses/projects/ventures, stated revenue/capital/budgets, goals, risk tolerance, tools/stack, constraints, or concrete decisions.
+- Extract ONLY facts clearly belonging to the user: name/role, location, currency, businesses/projects/ventures, stated revenue/capital/budgets/costs, goals, risk tolerance, tools/stack, constraints, or concrete decisions.
 - DO NOT save greetings, generic facts, AI advice, temporary chit-chat, or hypothetical examples unless clearly the user's own idea/plan.
 - NEVER save passwords, PINs, API keys, tokens, card numbers, BVNs, or sensitive secrets.
 - DO NOT repeat or paraphrase any fact already in EXISTING FACTS.
@@ -81,8 +89,34 @@ MODE_TO_EFFORT = {
     "Celestial": "high",
 }
 
+MIME_EXT_MAP = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "gif": "image/gif",
+    "heic": "image/heic",
+    "heif": "image/heif",
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "ppt": "application/vnd.ms-powerpoint",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls": "application/vnd.ms-excel",
+    "odt": "application/vnd.oasis.opendocument.text",
+    "odp": "application/vnd.oasis.opendocument.presentation",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+}
+TEXT_EXTS = {
+    "txt", "md", "csv", "tsv", "json", "html", "htm", "xml", "yml", "yaml",
+    "py", "js", "ts", "jsx", "tsx", "sql", "css", "sh", "log", "env",
+}
+ALLOWED_INLINE_MIMES = set(MIME_EXT_MAP.values())
+
 CITATION_MARKER_RE = re.compile(r"【[^】]*】")
-MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")  # keeps list and code indentation
+MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")
 JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
 SENSITIVE_FACT_RE = re.compile(
     r"(?:password|passwd|pin\s*:|cvv|bvn|api[_\s-]?key|secret[_\s-]?key|bearer\s+|sk-[a-z0-9]{10,}|aiza[a-z0-9_-]{10,})",
@@ -133,6 +167,59 @@ def _verify_user():
         return decoded["uid"], None
     except Exception as e:
         return None, (jsonify({"error": f"Invalid or expired Firebase ID token: {e}"}), 401)
+
+
+# ---------- Attachment Validation & Gemini Part Builder ----------
+def _prepare_attachments(raw_atts):
+    """Validate and convert uploaded files into Gemini parts (inline_data or text)."""
+    if not raw_atts:
+        return [], []
+    if not isinstance(raw_atts, list):
+        raise ValueError("attachments must be a list.")
+    if len(raw_atts) > MAX_ATTACHMENTS:
+        raise ValueError(f"You can attach up to {MAX_ATTACHMENTS} files per message.")
+
+    parts = []
+    names = []
+    for item in raw_atts:
+        if not isinstance(item, dict):
+            continue
+        name = re.sub(r"[\r\n]+", " ", str(item.get("name") or "file")).strip()[:120]
+        raw_b64 = str(item.get("data") or "").strip()
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        if not raw_b64:
+            continue
+
+        try:
+            decoded = base64.b64decode(raw_b64, validate=False)
+        except Exception:
+            raise ValueError(f"Could not decode attached file: {name}")
+        if len(decoded) > MAX_SINGLE_FILE_BYTES:
+            raise ValueError(f"'{name}' exceeds the 10 MB limit.")
+
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        browser_mime = str(item.get("mimeType") or "").strip().lower()
+
+        if ext in TEXT_EXTS or browser_mime.startswith("text/") or browser_mime in ("application/json", "application/xml"):
+            text_content = decoded.decode("utf-8", errors="replace")[:150000]
+            parts.append({"text": f"[Attached file: {name}]\n{text_content}\n[End of {name}]"})
+            names.append(name)
+            continue
+
+        mime = MIME_EXT_MAP.get(ext) or (browser_mime if browser_mime in ALLOWED_INLINE_MIMES else "")
+        if not mime and browser_mime.startswith("image/"):
+            mime = browser_mime
+        if not mime:
+            raise ValueError(
+                f"Unsupported file type for '{name}'. Supported: Images, PDF, Word, Excel, PowerPoint, OpenDocument, CSV, and TXT."
+            )
+
+        clean_b64 = base64.b64encode(decoded).decode("ascii")
+        parts.append({"inline_data": {"mime_type": mime, "data": clean_b64}})
+        names.append(name)
+
+    return parts, names
 
 
 # ---------- Persistent Supabase Memory Helpers ----------
@@ -188,7 +275,7 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
     user_payload = (
         f"EXISTING FACTS:\n{existing_block}\n\n"
         f"LATEST USER MESSAGE:\n{user_text[:1800]}\n\n"
-        f"LATEST ASSISTANT REPLY (context only):\n{assistant_reply[:1000]}"
+        f"LATEST ASSISTANT REPLY (context only):\n{assistant_reply[:1200]}"
     )
 
     if groq_key:
@@ -264,7 +351,6 @@ def _background_save_memories(uid, user_text, assistant_reply, existing_facts, g
 
 # ---------- Safe Local Python AST Calculator (Tier 3 Backup) ----------
 def _fin_fv(pmt, rate, nper, pv=0.0, when=0):
-    """Positive future value: when=0 end of period (ordinary annuity), when=1 start of period."""
     if rate == 0:
         return pv + pmt * nper
     factor = (1.0 + rate) ** nper
@@ -425,7 +511,14 @@ def index():
 
 @app.route("/healthz")
 def healthz():
-    return jsonify({"status": "ok", "time": datetime.now(timezone.utc).isoformat()})
+    return jsonify({
+        "status": "ok",
+        "vision": True,
+        "memory": True,
+        "gemini_model": GEMINI_MODEL,
+        "groq_model": GROQ_MODEL,
+        "time": datetime.now(timezone.utc).isoformat(),
+    })
 
 
 @app.route("/api/memory", methods=["GET"])
@@ -440,11 +533,7 @@ def list_memories():
     except Exception:
         rows = (supabase.table("vantux_memory").select("fact, created_at")
                 .eq("username", uid).order("created_at", desc=False).execute()).data or []
-    return jsonify({
-        "memories": rows,
-        "count": len(rows),
-        "max": MAX_MEMORIES_PER_USER,
-    })
+    return jsonify({"memories": rows, "count": len(rows), "max": MAX_MEMORIES_PER_USER})
 
 
 @app.route("/api/memory", methods=["POST"])
@@ -501,6 +590,11 @@ def chat():
     messages = body.get("messages") or []
     effort = MODE_TO_EFFORT.get(body.get("mode", "Medium"), "medium")
 
+    try:
+        att_parts, att_names = _prepare_attachments(body.get("attachments"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     usage = (supabase.table("vantux_usage_log").select("id")
              .eq("username", uid).gte("created_at", cutoff).execute())
@@ -520,11 +614,15 @@ def chat():
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
 
+    # Auto-route attachments (images/PDF/Office docs) to Gemini Helium
+    use_gemini = bool(att_parts) or body.get("modelName") == "Omini"
+    used_model = GEMINI_MODEL if use_gemini else GROQ_MODEL
+
     try:
-        if body.get("modelName") == "Omini":
+        if use_gemini:
             if not gemini_key:
-                return jsonify({"error": "GEMINI_API_KEY missing in Render Environment Variables."}), 500
-            reply = call_gemini(gemini_key, prompt, messages)
+                return jsonify({"error": "GEMINI_API_KEY is required in Render for image/document analysis."}), 500
+            reply = call_gemini(gemini_key, prompt, messages, att_parts=att_parts)
         else:
             if not groq_key:
                 return jsonify({"error": "GROQ_API_KEY missing in Render Environment Variables."}), 500
@@ -535,23 +633,32 @@ def chat():
     reply = MULTI_SPACE_RE.sub(" ", CITATION_MARKER_RE.sub("", reply))
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
 
-    # Auto-extract & save durable facts in the background (zero latency impact on reply)
     last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
-    if len(last_user_msg.strip()) >= 12 and len(existing_facts) < MAX_MEMORIES_PER_USER:
+    mem_user_text = (f"[Attached files: {', '.join(att_names)}]\n" if att_names else "") + last_user_msg
+    if (len(last_user_msg.strip()) >= 12 or att_names) and len(existing_facts) < MAX_MEMORIES_PER_USER:
         threading.Thread(
             target=_background_save_memories,
-            args=(uid, last_user_msg, reply, existing_facts, groq_key, gemini_key),
+            args=(uid, mem_user_text, reply, existing_facts, groq_key, gemini_key),
             daemon=True,
         ).start()
 
-    return jsonify({"reply": reply})
+    return jsonify({"reply": reply, "usedModel": used_model})
 
 
-def call_gemini(key, prompt, messages):
+def call_gemini(key, prompt, messages, att_parts=None):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     headers = {"x-goog-api-key": key}
-    contents = [{"role": "user" if m.get("role") == "user" else "model",
-                 "parts": [{"text": m.get("content", "")}]} for m in messages]
+    contents = [
+        {"role": "user" if m.get("role") == "user" else "model",
+         "parts": [{"text": m.get("content", "")}]}
+        for m in messages
+    ]
+
+    if att_parts:
+        if contents and contents[-1]["role"] == "user":
+            contents[-1]["parts"] = list(att_parts) + contents[-1]["parts"]
+        else:
+            contents.append({"role": "user", "parts": list(att_parts) + [{"text": "Analyze the attached file(s)."}]})
 
     def _post(tools):
         payload = {
@@ -583,7 +690,6 @@ def call_gemini(key, prompt, messages):
 
 
 def _run_groq_local_calc(headers, base_messages, effort):
-    """Tier 3 backup: Groq function calling against our safe local AST calculator."""
     convo = list(base_messages)
     for _ in range(5):
         payload = {
@@ -662,6 +768,11 @@ def call_groq(key, prompt, messages, effort="medium"):
         raise UpstreamError((result.get("error") or {}).get("message", "Engine throttled"), resp.status_code)
     reply = result["choices"][0]["message"].get("content") or ""
     return reply + note
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def handle_file_too_large(_e):
+    return jsonify({"error": "Upload is too large. Keep files under 10 MB each (max 4 files)."}), 413
 
 
 @app.errorhandler(Exception)

@@ -118,24 +118,42 @@ body.side aside{transform:none}
 #bk{position:fixed;inset:0;z-index:35;background:rgba(3,1,8,.65);display:none}
 
 /* knowledge bar */
-#knowbar{flex:none;margin:6px 0 2px;padding:8px 10px;border-radius:11px;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
-#knowbar:hover{border-color:rgba(255,255,255,.22)}
+#knowbar{flex:none;margin:6px 0 2px;padding:8px 10px;border-radius:11px;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);transition:border-color .2s}
+#knowbar:hover{border-color:rgba(255,255,255,.24)}
 .kb-top{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mu);margin-bottom:5px}
 .kb-top svg{flex:none;color:var(--a2)}
 .kb-track{height:4px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
 .kb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .6s}
-.kb-pct{font-size:10.5px;color:var(--tx);font-weight:500;margin-top:4px;display:flex;justify-content:space-between}
+.kb-pct{font-size:10.5px;color:var(--tx);font-weight:500;margin-top:4px;display:flex;justify-content:space-between;gap:8px}
 
-/* knowledge modal */
-#kmodal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.75);backdrop-filter:blur(8px)}
-.kcard{width:100%;max-width:440px;max-height:min(80vh,80dvh);overflow-y:auto;padding:24px;border-radius:22px}
-@media(max-width:380px){.kcard{padding:18px}}
+/* knowledge modal (live Supabase memory manager) */
+#kmodal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.76);backdrop-filter:blur(8px)}
+.kcard{width:100%;max-width:480px;max-height:min(84vh,84dvh);overflow-y:auto;padding:22px;border-radius:22px}
+@media(max-width:380px){.kcard{padding:17px}}
 .kcard h3{margin:2px 0 4px;font:500 20px Fraunces,Georgia,serif}
-.kcard p.d{margin:0 0 18px;font-size:12.5px;color:var(--mu)}
+.kcard p.d{margin:0 0 15px;font-size:12.5px;color:var(--mu);line-height:1.5}
 .kgrp{margin-bottom:16px}
-.kgrp h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu)}
-.kchip{display:inline-block;margin:0 6px 6px 0;padding:5px 11px;font-size:12.5px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
-.kclose{position:sticky;top:0;float:right;margin-top:-4px}
+.kgrp h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);display:flex;align-items:center;justify-content:space-between}
+.kchip{display:inline-block;margin:0 6px 6px 0;padding:5px 11px;font-size:12px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.kclose{position:sticky;top:0;float:right;margin-top:-2px;z-index:2}
+.mem-add{display:flex;gap:8px;margin:10px 0 6px}
+.mem-add input{flex:1;min-width:0;padding:9px 12px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:var(--tx);outline:0;font-size:16px}
+.mem-add input::placeholder{color:rgba(168,158,194,.68)}
+.mem-add input:focus{border-color:var(--a1);background:rgba(255,255,255,.08)}
+.mem-add .btn{flex:none;padding:9px 14px;font-size:13.5px}
+.mem-msg{font-size:12px;min-height:16px;margin:2px 0 8px;color:#fda4af}
+.mem-msg.ok{color:#6ee7b7}
+.mem-list{display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto;padding-right:2px}
+.mem-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:11px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);font-size:12.5px;line-height:1.45}
+.mem-txt{flex:1;min-width:0;overflow-wrap:break-word;color:rgba(245,243,255,.94)}
+.mem-del{background:none;border:0;color:var(--mu);cursor:pointer;border-radius:7px;width:26px;height:26px;min-width:26px;display:grid;place-items:center;font-size:14px;flex:none;transition:background .15s,color .15s}
+.mem-del:hover{background:rgba(244,63,94,.18);color:#fda4af}
+.mem-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)}
+.mem-btn-sm{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:var(--mu);font-size:12px;padding:6px 11px;cursor:pointer}
+.mem-btn-sm:hover{color:var(--tx);border-color:rgba(255,255,255,.28)}
+.mem-btn-sm.danger{color:#fda4af;border-color:rgba(244,63,94,.28)}
+.mem-btn-sm.danger:hover{background:rgba(244,63,94,.14);color:#fecdd3}
+@media(max-width:380px){.mem-add{flex-direction:column}.mem-add .btn{width:100%}}
 
 /* top bar */
 .top{position:fixed;top:0;left:0;right:0;z-index:20;height:calc(58px + var(--sat));padding-top:var(--sat);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:calc(14px + var(--sal));padding-right:calc(14px + var(--sar));border-width:0 0 1px;transition:left .34s}
@@ -502,13 +520,13 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
   <div class="lbl"><span id="histHeading">Recent chats</span><span class="lbl-cnt" id="chatCnt">0</span></div>
   <div id="sideScroll"><div id="hist"></div></div>
 
-  <div id="knowbar" title="What Libra knows about you">
+  <div id="knowbar" title="View and manage Libra's saved memory">
     <div class="kb-top">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       What Libra knows about you
     </div>
     <div class="kb-track"><div class="kb-fill" id="kbFill" style="width:0%"></div></div>
-    <div class="kb-pct"><span id="kbLabel">Just getting started</span><span id="kbPct">0%</span></div>
+    <div class="kb-pct"><span id="kbLabel">Just getting started</span><span id="kbPct">0 saved</span></div>
   </div>
 
   <div class="me">
@@ -637,7 +655,7 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
   <div class="kcard glass">
     <button class="ghost kclose" id="kcloseBtn" type="button" aria-label="Close">✕</button>
     <h3 class="gt">What Libra knows about you</h3>
-    <p class="d">Built from your conversations. Nothing here is shared — it's used only to make Libra's advisory sharper for you.</p>
+    <p class="d">Synced privately to your account in Supabase and used to sharpen Libra's advisory across chats. You can add or remove facts anytime.</p>
     <div id="kbody"></div>
   </div>
 </div>
@@ -688,6 +706,7 @@ const firebaseConfig = {
   appId: "1:472836392620:web:cff767d4ba3f9663ac8109"
 };
 const API_URL = "https://libra-gs7j.onrender.com/api/chat";
+const MEMORY_URL = "https://libra-gs7j.onrender.com/api/memory";
 const MODEL_MAP = { "Omni": "Omini", "Omni+": "Omini+", "Omni Ultra": "Omini Ultra" };
 const WORDS = ["Weighing", "Scaling", "Checking", "Balancing", "Justifying"];
 
@@ -724,21 +743,18 @@ function renderMarkdown(raw) {
   const mathItems = [];
   const tok = (type, idx) => `\uE000${type}${idx}\uE001`;
 
-  // 1. Protect fenced code blocks
   src = src.replace(/\x60{3}([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)\x60{3}/g, (_, lang, body) => {
     const idx = codeBlocks.length;
     codeBlocks.push({ lang: lang || "code", body: body.replace(/\n$/, "") });
     return `\n${tok("CB", idx)}\n`;
   });
 
-  // 2. Protect inline code
   src = src.replace(/\x60([^\x60\n]+?)\x60/g, (_, code) => {
     const idx = inlineCodes.length;
     inlineCodes.push(code);
     return tok("IC", idx);
   });
 
-  // 3. Protect display math $$...$$ and \[...\]
   src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
     const idx = mathItems.length;
     mathItems.push(renderKatexExpr(expr, true));
@@ -750,7 +766,6 @@ function renderMarkdown(raw) {
     return `\n${tok("MB", idx)}\n`;
   });
 
-  // 4. Protect inline math \(...\) and safe $...$ (leaving bare prices like $500 or $N50k$ as plain text)
   src = src.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => {
     const idx = mathItems.length;
     mathItems.push(renderKatexExpr(expr, false));
@@ -767,7 +782,6 @@ function renderMarkdown(raw) {
 
   const renderInline = (text) => {
     let s = esc(text);
-    // Allow safe <br>, <br/>, <br /> line breaks (commonly used inside Markdown table cells)
     s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
       '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -1236,6 +1250,8 @@ requestAnimationFrame(stepSnow);
 let user = null, convs = [], activeId = null, busy = false, mode = "Medium", webOn = false;
 let viewFilter = "all";
 let chatQuery = "";
+let memories = [], memoryMax = 60, memLoaded = false, memLoading = false, memError = "", memRefreshTimer = null;
+
 const key = () => "libra_convs_v4_" + (user ? user.uid : "guest");
 const themeKey = () => "libra_theme_" + (user ? user.uid : "guest");
 const load = () => {
@@ -1335,50 +1351,216 @@ mpop.querySelectorAll("button").forEach((o) => {
 document.addEventListener("click", (e) => { if (!$("mdl").contains(e.target)) setPop(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { setPop(false); thmPop.classList.remove("open"); closeRowMenu(); } });
 
-/* ---------- Knowledge bar ---------- */
+/* ---------- Live Supabase Memory (/api/memory) ---------- */
 function computeKnowledge() {
-  const totalMsgs = convs.reduce((n, c) => n + c.messages.length, 0);
-  const pct = Math.max(4, Math.min(96, Math.round(Math.log2(totalMsgs + 1) * 14)));
+  const count = memories.length;
+  const pct = count === 0 ? 4 : Math.max(6, Math.min(100, Math.round((count / Math.max(1, memoryMax)) * 100)));
   let label = "Just getting started";
-  if (pct > 75) label = "Deep context";
-  else if (pct > 45) label = "Building a clear picture";
-  else if (pct > 15) label = "Getting to know you";
-  $("kbFill").style.width = pct + "%";
-  $("kbPct").textContent = pct + "%";
+  if (count >= 16) label = "Deep context";
+  else if (count >= 6) label = "Building a clear picture";
+  else if (count >= 1) label = "Getting to know you";
+  $("kbFill").style.width = (memLoaded || count > 0 ? pct : 0) + "%";
+  $("kbPct").textContent = `${count} saved`;
   $("kbLabel").textContent = label;
-  return pct;
+  return { count, pct, label };
 }
+
 function knowledgeTopics() {
-  const text = convs.flatMap((c) => c.messages.filter((m) => m.role === "user").map((m) => m.content.toLowerCase())).join(" ");
+  const text = [
+    ...memories.map((m) => (m.fact || "").toLowerCase()),
+    ...convs.flatMap((c) => c.messages.filter((m) => m.role === "user").map((m) => m.content.toLowerCase()))
+  ].join(" ");
   const buckets = [
     ["Fundraising & capital", ["seed", "raise", "investor", "funding", "bootstrap"]],
     ["Pricing & monetization", ["pricing", "subscription", "tier", "revenue", "monetiz"]],
-    ["Market entry & launch", ["launch", "market", "west africa", "startup"]],
+    ["Market entry & launch", ["launch", "market", "west africa", "startup", "lagos", "nigeria"]],
     ["Product strategy", ["product", "feature", "roadmap", "build"]],
-    ["Risk & trade-offs", ["risk", "trade-off", "downside", "what could go wrong"]]
+    ["Risk & trade-offs", ["risk", "trade-off", "downside", "what could go wrong"]],
+    ["Finance & currency", ["₦", "naira", "ngn", "usd", "interest", "compound", "budget"]]
   ];
   return buckets.filter(([, kws]) => kws.some((k) => text.includes(k))).map(([name]) => name);
 }
-function openKnowledge() {
-  const pct = computeKnowledge();
+
+async function fetchMemories(silent = true) {
+  if (!user) {
+    memories = []; memLoaded = false; memError = "";
+    computeKnowledge();
+    return;
+  }
+  memLoading = true;
+  if (!silent && !$("kmodal").classList.contains("hidden")) renderKnowledgeModal();
+  try {
+    const token = await user.getIdToken();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    const res = await fetch(MEMORY_URL, {
+      method: "GET",
+      headers: { "Authorization": "Bearer " + token },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { $("login").classList.remove("hidden"); return; }
+    if (!res.ok) throw new Error(data.error || "Could not load memories (" + res.status + ")");
+    memories = Array.isArray(data.memories) ? data.memories : [];
+    if (typeof data.max === "number" && data.max > 0) memoryMax = data.max;
+    memLoaded = true;
+    memError = "";
+  } catch (err) {
+    memError = err.name === "AbortError"
+      ? "Server is waking up — tap Refresh in a moment."
+      : (err.message === "Failed to fetch" ? "Could not reach /api/memory. Check connection and tap Refresh." : err.message);
+  } finally {
+    memLoading = false;
+    computeKnowledge();
+    if (!$("kmodal").classList.contains("hidden")) renderKnowledgeModal();
+  }
+}
+
+function setMemStatus(msg, ok = false) {
+  const el = $("memMsg");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.toggle("ok", ok);
+}
+
+function renderKnowledgeModal(statusMsg = "", statusOk = false) {
+  const { count, pct } = computeKnowledge();
   const topics = knowledgeTopics();
-  const sessions = convs.length;
+  const canDelete = memories.some((m) => m.id !== undefined && m.id !== null);
+
+  let listHtml = "";
+  if (memLoading && !memLoaded) {
+    listHtml = '<div class="empty">Loading saved memories…</div>';
+  } else if (!memories.length) {
+    listHtml = `<div class="empty">${memError ? esc(memError) : "No saved memories yet — chat naturally or add a fact above."}</div>`;
+  } else {
+    listHtml = memories.map((m) => `
+      <div class="mem-row">
+        <span class="mem-txt">${esc(m.fact || "")}</span>
+        ${m.id !== undefined && m.id !== null ? `<button class="mem-del" type="button" data-del-id="${esc(String(m.id))}" title="Forget this fact" aria-label="Forget this fact">×</button>` : ""}
+      </div>`).join("");
+  }
+
   $("kbody").innerHTML = `
     <div class="kgrp">
-      <h4>Overall context</h4>
-      <div class="kb-track"><div class="kb-fill" style="width:${pct}%"></div></div>
-      <div class="kb-pct"><span>${sessions} session${sessions === 1 ? "" : "s"} weighed</span><span>${pct}%</span></div>
+      <h4><span>Saved memory</span><span>${count} / ${memoryMax}</span></h4>
+      <div class="kb-track"><div class="kb-fill" style="width:${memLoaded || count > 0 ? pct : 0}%"></div></div>
+      <form id="memAddForm" class="mem-add">
+        <input id="memInput" type="text" maxlength="220" placeholder="Teach Libra a fact (e.g. My main currency is ₦)" autocomplete="off">
+        <button id="memAddBtn" class="btn" type="submit">Add</button>
+      </form>
+      <div id="memMsg" class="mem-msg${statusOk ? " ok" : ""}">${esc(statusMsg || (memories.length ? memError : ""))}</div>
+      <div class="mem-list" id="memList">${listHtml}</div>
+      <div class="mem-foot">
+        <button id="memRefreshBtn" class="mem-btn-sm" type="button">${memLoading ? "Refreshing…" : "Refresh"}</button>
+        ${(memories.length && canDelete) || memories.length ? '<button id="memClearBtn" class="mem-btn-sm danger" type="button">Clear all</button>' : ""}
+      </div>
     </div>
     <div class="kgrp">
       <h4>Topics discussed</h4>
       ${topics.length ? topics.map((t) => `<span class="kchip">${esc(t)}</span>`).join("") : '<span class="kchip">Nothing substantial yet</span>'}
     </div>
-    <div class="kgrp">
+    <div class="kgrp" style="margin-bottom:0">
       <h4>Signed in as</h4>
       <span class="kchip">${esc(user ? (user.displayName || user.email || "Guest") : "Guest")}</span>
     </div>`;
-  $("kmodal").classList.remove("hidden");
+
+  // Wire add memory
+  $("memAddForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!user) { $("login").classList.remove("hidden"); return; }
+    const val = $("memInput").value.trim();
+    if (!val) { setMemStatus("Type a fact for Libra to remember."); $("memInput").focus(); return; }
+    $("memAddBtn").disabled = true;
+    setMemStatus("");
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(MEMORY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        body: JSON.stringify({ fact: val })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { $("login").classList.remove("hidden"); return; }
+      if (!res.ok) throw new Error(data.error || "Could not save memory.");
+      if (data.memory) memories.push(data.memory);
+      else memories.push({ fact: val });
+      memLoaded = true;
+      memError = "";
+      computeKnowledge();
+      renderKnowledgeModal("Saved to Libra's memory.", true);
+    } catch (err) {
+      setMemStatus(err.message || "Could not save memory.");
+      if ($("memAddBtn")) $("memAddBtn").disabled = false;
+    }
+  };
+
+  // Wire individual delete
+  $("memList").querySelectorAll("[data-del-id]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!user) return;
+      const id = btn.getAttribute("data-del-id");
+      btn.disabled = true;
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch(MEMORY_URL + "/" + encodeURIComponent(id), {
+          method: "DELETE",
+          headers: { "Authorization": "Bearer " + token }
+        });
+        if (res.status === 401) { $("login").classList.remove("hidden"); return; }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "Could not delete memory.");
+        }
+        memories = memories.filter((m) => String(m.id) !== String(id));
+        computeKnowledge();
+        renderKnowledgeModal("Removed from memory.", true);
+      } catch (err) {
+        setMemStatus(err.message || "Could not delete memory.");
+        btn.disabled = false;
+      }
+    };
+  });
+
+  // Wire refresh
+  $("memRefreshBtn").onclick = () => fetchMemories(false);
+
+  // Wire clear all
+  const clearBtn = $("memClearBtn");
+  if (clearBtn) {
+    clearBtn.onclick = async () => {
+      if (!user) return;
+      if (!confirm("Clear all saved Libra memories for your account?")) return;
+      clearBtn.disabled = true;
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch(MEMORY_URL, {
+          method: "DELETE",
+          headers: { "Authorization": "Bearer " + token }
+        });
+        if (res.status === 401) { $("login").classList.remove("hidden"); return; }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "Could not clear memories.");
+        }
+        memories = [];
+        computeKnowledge();
+        renderKnowledgeModal("All saved memories cleared.", true);
+      } catch (err) {
+        setMemStatus(err.message || "Could not clear memories.");
+        clearBtn.disabled = false;
+      }
+    };
+  }
 }
+
+function openKnowledge() {
+  $("kmodal").classList.remove("hidden");
+  renderKnowledgeModal();
+  if (user) fetchMemories(false);
+}
+
 $("knowbar").onclick = openKnowledge;
 $("kcloseBtn").onclick = () => $("kmodal").classList.add("hidden");
 $("kmodal").addEventListener("click", (e) => { if (e.target.id === "kmodal") $("kmodal").classList.add("hidden"); });
@@ -1852,6 +2034,10 @@ async function sendToModel(conv, latestUserText, isRegen) {
     addMsg("assistant", reply, meta, aMsg);
     conv.messages.push(aMsg);
     conv.updatedAt = Date.now();
+
+    // Refresh live Supabase memory shortly after background extraction completes
+    clearTimeout(memRefreshTimer);
+    memRefreshTimer = setTimeout(() => fetchMemories(true), 4500);
   } catch (err) {
     think.stop();
     if (!isRegen) conv.messages.pop();
@@ -1951,14 +2137,18 @@ onAuthStateChanged(auth, (u) => {
     $("av").textContent = name.charAt(0).toUpperCase();
     convs = load();
     projects = loadProjects();
+    memories = []; memLoaded = false; memError = "";
     activeId = null;
     showHero();
     renderHist();
     renderProjects();
+    fetchMemories(true);
     let savedTheme = "violet";
     try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
     applyTheme(savedTheme);
   } else {
+    memories = []; memLoaded = false; memError = "";
+    clearTimeout(memRefreshTimer);
     convs = load();
     renderHist();
   }
@@ -1981,7 +2171,11 @@ $("google").onclick = async () => {
   }
 };
 
-$("signout").onclick = () => signOut(auth).then(() => { convs = []; activeId = null; renderHist(); });
+$("signout").onclick = () => signOut(auth).then(() => {
+  convs = []; activeId = null; memories = []; memLoaded = false; memError = "";
+  clearTimeout(memRefreshTimer);
+  renderHist();
+});
 
 document.documentElement.style.setProperty("--tilt", "-6deg");
 renderHist();

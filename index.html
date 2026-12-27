@@ -767,6 +767,8 @@ function renderMarkdown(raw) {
 
   const renderInline = (text) => {
     let s = esc(text);
+    // Allow safe <br>, <br/>, <br /> line breaks (commonly used inside Markdown table cells)
+    s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
       '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     s = s.replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
@@ -1515,7 +1517,7 @@ function openRowMenu(anchor, conv) {
 function speak(text) {
   try {
     speechSynthesis.cancel();
-    const clean = String(text).replace(/\$\$[\s\S]*?\$\$/g, "").replace(/[*#`|_]/g, "");
+    const clean = String(text).replace(/\$\$[\s\S]*?\$\$/g, "").replace(/<br\s*\/?>/gi, " ").replace(/[*#`|_]/g, "");
     const u = new SpeechSynthesisUtterance(clean);
     speechSynthesis.speak(u);
   } catch (_) {}

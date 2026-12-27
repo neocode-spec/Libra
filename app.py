@@ -57,7 +57,7 @@ Formatting:
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
-GEMINI_MODEL = "gemini-4-hydrogen"
+GEMINI_MODEL = "gemini-helium"
 
 MODE_TO_EFFORT = {
     "Low": "low",

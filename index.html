@@ -8,8 +8,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 <style>
-:root{--bg:#0A0612;--a1:#8B5CF6;--a2:#EC4899;--tx:#F5F3FF;--mu:#A89EC2;--bd:rgba(139,92,246,.26);--gl:rgba(15,10,26,.58);--tilt:-6deg;--sw:280px;--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
+:root{--bg:#0A0612;--a1:#8B5CF6;--a2:#EC4899;--tx:#F5F3FF;--mu:#A89EC2;--bd:rgba(139,92,246,.26);--gl:rgba(15,10,26,.58);--tilt:-6deg;--sw:288px;--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;min-height:100%;min-height:100dvh;background:var(--bg);color:var(--tx);font:15px/1.65 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;transition:background .8s;overflow-x:hidden}
@@ -25,17 +27,18 @@ body.theme-gold{--a1:#F59E0B;--a2:#FACC15;--bg:#120D02;--bd:rgba(245,158,11,.28)
 body.theme-mono{--a1:#9CA3AF;--a2:#E5E7EB;--bg:#070708;--bd:rgba(156,163,175,.24)}
 
 .hidden{display:none!important}
-button,select,textarea{font:inherit;color:inherit}
+button,select,textarea,input{font:inherit;color:inherit}
 #sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#snow{position:fixed;inset:0;width:100%;height:100%;z-index:95;pointer-events:none}
 .neb{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% -8%,rgba(139,92,246,.24),transparent 60%),radial-gradient(circle at 88% 82%,rgba(236,72,153,.1),transparent 50%);transition:opacity .9s,background .9s}
 body.cel .neb{background:radial-gradient(ellipse at 50% -8%,rgba(139,92,246,.34),transparent 62%),radial-gradient(circle at 12% 70%,rgba(56,189,248,.16),transparent 50%),radial-gradient(circle at 88% 82%,rgba(236,72,153,.18),transparent 50%)}
 .glass{background:var(--gl);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid var(--bd)}
 .gt{background:linear-gradient(115deg,#F5F3FF 10%,var(--a1) 55%,var(--a2) 95%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .btn{border:0;cursor:pointer;color:#fff;font-weight:500;background:linear-gradient(135deg,var(--a1),var(--a2));border-radius:12px;padding:10px 16px;transition:filter .2s,transform .1s}
-.btn:hover{filter:brightness(1.12)}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:hover{filter:brightness(1.12)}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.45;cursor:not-allowed}
 .ghost{background:transparent;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:var(--mu);width:40px;height:40px;min-width:40px;min-height:40px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ghost:hover{color:var(--tx);border-color:rgba(255,255,255,.3)}
-.ic{background:none;border:0;color:var(--mu);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:5px;transition:color .15s,background .15s}
+.ic{background:none;border:0;color:var(--mu);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:5px;min-width:34px;min-height:34px;transition:color .15s,background .15s}
 .ic:hover{color:var(--tx);background:rgba(255,255,255,.08)}
 .ic.on{color:var(--a2)}
 :focus-visible{outline:2px solid var(--a2);outline-offset:2px}
@@ -55,52 +58,60 @@ body.cel .neb{background:radial-gradient(ellipse at 50% -8%,rgba(139,92,246,.34)
 @keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 
 /* sidebar */
-aside{position:fixed;left:0;top:0;bottom:0;width:var(--sw);z-index:40;display:flex;flex-direction:column;padding:calc(16px + var(--sat)) 12px calc(16px + var(--sab)) calc(12px + var(--sal));border-width:0 1px 0 0;transform:translateX(-100%);transition:transform .34s cubic-bezier(.22,1,.36,1)}
+aside{position:fixed;left:0;top:0;bottom:0;width:var(--sw);z-index:40;display:flex;flex-direction:column;padding:calc(14px + var(--sat)) 12px calc(14px + var(--sab)) calc(12px + var(--sal));border-width:0 1px 0 0;transform:translateX(-100%);transition:transform .34s cubic-bezier(.22,1,.36,1)}
 body.side aside{transform:none}
 @media(max-width:899px){aside{width:min(86vw,340px)}}
 @media(max-width:380px){aside{width:100vw;border-width:0}}
-.sh{display:flex;flex-direction:column;align-items:center;margin-bottom:10px}
-.brand{font:500 22px Fraunces,Georgia,serif}
-.lbl{margin:16px 6px 6px;font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;justify-content:space-between}
-#searchChats{display:flex;align-items:center;gap:8px;margin:4px 0 2px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
-#searchChats input{flex:1;background:none;border:0;outline:0;color:var(--tx);font-size:13px}
+@media(max-height:660px){aside{overflow-y:auto}#sideScroll{min-height:110px}}
+.sh{display:flex;flex-direction:column;align-items:center;margin-bottom:8px;flex:none}
+.brand{font:500 21px Fraunces,Georgia,serif}
+#newb{flex:none}
+.lbl{margin:12px 6px 6px;font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;justify-content:space-between;flex:none}
+.lbl-cnt{font-size:10px;background:rgba(255,255,255,.08);color:var(--tx);border-radius:999px;padding:1px 7px;letter-spacing:0;text-transform:none}
+#searchChats{display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);flex:none}
+#searchChats input{flex:1;background:none;border:0;outline:0;color:var(--tx);font-size:13px;min-width:0}
 #searchChats input::placeholder{color:var(--mu)}
-.navrow{display:flex;flex-direction:column;gap:2px;margin-top:6px}
-.navitem{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;color:var(--mu);font-size:13px;border:1px solid transparent;background:none;width:100%;text-align:left}
+.navrow{display:flex;flex-direction:column;gap:2px;margin-top:4px;flex:none}
+.navitem{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;cursor:pointer;color:var(--mu);font-size:13px;border:1px solid transparent;background:none;width:100%;text-align:left}
 .navitem:hover{background:rgba(255,255,255,.06);color:var(--tx)}
 .navitem.on{background:rgba(139,92,246,.18);border-color:rgba(139,92,246,.4);color:var(--tx)}
 .navitem svg{flex:none;opacity:.9}
 .navitem .cnt{margin-left:auto;font-size:10px;color:var(--mu);background:rgba(255,255,255,.08);border-radius:999px;padding:1px 7px}
-#sideScroll{flex:1;overflow-y:auto;display:flex;flex-direction:column;min-height:0}
-#hist{display:flex;flex-direction:column;gap:3px}
-.hi{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 9px;border-radius:10px;border:1px solid transparent;cursor:pointer;color:var(--mu);font-size:13px}
+#sideScroll{flex:1 1 auto;min-height:130px;overflow-y:auto;display:flex;flex-direction:column;padding-right:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+#sideScroll::-webkit-scrollbar{width:4px}
+#sideScroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:999px}
+#hist{display:flex;flex-direction:column;gap:4px;padding-bottom:6px}
+.hi{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 9px;border-radius:11px;border:1px solid transparent;cursor:pointer;color:var(--mu);font-size:13px;transition:background .15s,border-color .15s,color .15s}
 .hi:hover{background:rgba(255,255,255,.06);color:var(--tx)}
 .hi.on{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.45);color:var(--tx)}
-.ht{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:5px;flex:1;min-width:0}
-.ht .pn{flex:none;font-size:10px;opacity:.8}
-.hi .more{background:none;border:0;color:var(--mu);cursor:pointer;opacity:0;font-size:14px;padding:2px 4px;border-radius:6px;flex:none}
-.hi:hover .more{opacity:1}
+.hmain{display:flex;flex-direction:column;min-width:0;flex:1;gap:1px}
+.ht{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:5px;min-width:0;font-weight:500}
+.ht .pn{flex:none;font-size:10px;opacity:.85}
+.hmeta{font-size:11px;color:rgba(168,158,194,.72);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hi .more{background:none;border:0;color:var(--mu);cursor:pointer;opacity:0;font-size:14px;padding:4px 6px;border-radius:6px;flex:none}
+.hi:hover .more,.hi.on .more{opacity:1}
+@media(hover:none){.hi .more{opacity:.85}}
 .hi .more:hover{background:rgba(255,255,255,.12);color:var(--tx)}
-.hi input.rn{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(139,92,246,.5);border-radius:6px;color:var(--tx);font-size:13px;padding:2px 6px;min-width:0}
-.empty{padding:10px;font-size:12px;color:var(--mu);text-align:center}
-.menu{position:fixed;z-index:80;min-width:168px;padding:5px;border-radius:12px;background:rgba(21,16,31,.92);backdrop-filter:blur(18px);border:1px solid var(--bd);box-shadow:0 16px 44px rgba(0,0,0,.6)}
+.hi input.rn{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(139,92,246,.5);border-radius:6px;color:var(--tx);font-size:13px;padding:3px 6px;min-width:0}
+.empty{padding:14px 10px;font-size:12px;color:var(--mu);text-align:center;border:1px dashed rgba(255,255,255,.08);border-radius:10px;margin-top:4px}
+.menu{position:fixed;z-index:85;min-width:176px;padding:5px;border-radius:12px;background:rgba(21,16,31,.94);backdrop-filter:blur(18px);border:1px solid var(--bd);box-shadow:0 16px 44px rgba(0,0,0,.6)}
 .menu button{display:flex;width:100%;align-items:center;gap:9px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--tx);text-align:left;cursor:pointer;font-size:13px}
 .menu button:hover{background:rgba(255,255,255,.1)}
 .menu button.danger{color:#fda4af}
 .menu hr{border:0;border-top:1px solid rgba(255,255,255,.1);margin:4px 2px}
-.me{display:flex;align-items:center;gap:10px;padding:10px;margin-top:10px;border:1px solid rgba(255,255,255,.1);border-radius:12px;flex:none}
+.me{display:flex;align-items:center;gap:10px;padding:9px 10px;margin-top:8px;border:1px solid rgba(255,255,255,.1);border-radius:12px;flex:none}
 .av{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:13px;color:#fff;background:linear-gradient(135deg,var(--a1),var(--a2))}
 .mn{flex:1;min-width:0;font-size:12px}.mn div:first-child{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sm{color:var(--mu);font-size:11px}
 #bk{position:fixed;inset:0;z-index:35;background:rgba(3,1,8,.65);display:none}
 
 /* knowledge bar */
-#knowbar{flex:none;margin:10px 0 2px;padding:10px 11px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
+#knowbar{flex:none;margin:8px 0 2px;padding:9px 11px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
 #knowbar:hover{border-color:rgba(255,255,255,.22)}
-.kb-top{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--mu);margin-bottom:7px}
+.kb-top{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--mu);margin-bottom:6px}
 .kb-top svg{flex:none;color:var(--a2)}
 .kb-track{height:5px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
 .kb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .6s}
-.kb-pct{font-size:11px;color:var(--tx);font-weight:500;margin-top:6px;display:flex;justify-content:space-between}
+.kb-pct{font-size:11px;color:var(--tx);font-weight:500;margin-top:5px;display:flex;justify-content:space-between}
 
 /* knowledge modal */
 #kmodal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.75);backdrop-filter:blur(8px)}
@@ -135,9 +146,8 @@ body.side aside{transform:none}
 .sw.on::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:12px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 
 /* main */
-main{position:relative;z-index:10;max-width:760px;margin:0 auto;padding:calc(84px + var(--sat)) calc(18px + var(--sar)) 180px calc(18px + var(--sal));transition:padding-left .34s}
+main{position:relative;z-index:10;max-width:780px;margin:0 auto;padding:calc(84px + var(--sat)) calc(18px + var(--sar)) 190px calc(18px + var(--sal));transition:padding-left .34s}
 #hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:4vh}
-.pill{margin:14px 0 12px;padding:4px 14px;border:1px solid rgba(255,255,255,.12);border-radius:999px;font-size:12px;color:var(--mu)}
 h1{margin:0;font:300 clamp(26px,7vw,52px)/1.14 Fraunces,Georgia,serif;letter-spacing:-.01em}
 .greet{margin:16px 0 10px;font:300 clamp(18px,4vw,27px)/1.3 Fraunces,Georgia,serif;color:#DDD6FE}
 .sub{max-width:460px;margin:16px 0 28px;color:var(--mu);font-size:clamp(13px,3.6vw,15px)}
@@ -145,7 +155,9 @@ h1{margin:0;font:300 clamp(26px,7vw,52px)/1.14 Fraunces,Georgia,serif;letter-spa
 .starters button{text-align:left;padding:14px 16px;border-radius:16px;cursor:pointer;font-size:14px;color:var(--tx);min-height:44px}
 .starters button:hover{border-color:rgba(255,255,255,.35)}
 @media(max-width:480px){main{padding-left:14px;padding-right:14px}#hero{padding-top:2.5vh}}
+@media(max-height:480px) and (orientation:landscape){#hero{padding-top:1vh}.starters{display:none}.sub{margin:8px 0 14px}h1{font-size:26px}.comp{padding-top:10px}}
 @media(max-width:360px){h1{font-size:24px}}
+
 #thread{display:flex;flex-direction:column;gap:22px}
 .msg{animation:up .3s ease both}@keyframes up{from{opacity:0;transform:translateY(8px)}}
 .msg.user{align-self:flex-end;max-width:85%;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
@@ -157,29 +169,146 @@ h1{margin:0;font:300 clamp(26px,7vw,52px)/1.14 Fraunces,Georgia,serif;letter-spa
 .uedit-row .cancel{background:rgba(255,255,255,.08);color:var(--mu);border:0;cursor:pointer}
 .rowactions{display:flex;gap:2px;opacity:0;transition:opacity .15s}
 .msg.user:hover .rowactions{opacity:1}
-.msg.assistant .rowactions{opacity:0;transition:opacity .15s;margin-top:4px}
+.msg.assistant .rowactions{opacity:0;transition:opacity .15s;margin-top:6px}
 .msg.assistant:hover .rowactions{opacity:1}
-.ic{min-width:34px;min-height:34px}
 @media(hover:none){.rowactions{opacity:1}.msg.assistant .rowactions{opacity:1}}
 .msg.assistant{max-width:100%}
-.mh{display:flex;align-items:center;gap:8px;margin-bottom:6px;font:500 15px Fraunces,Georgia,serif}
+.mh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font:500 15px Fraunces,Georgia,serif}
 .tag{font:500 11px Inter,sans-serif;padding:1px 9px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:var(--mu)}
-.mb{white-space:pre-wrap;overflow-wrap:anywhere;color:rgba(245,243,255,.94)}
 .msg.error{align-self:center;max-width:90%;padding:11px 16px;border-radius:14px;background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.4);color:#fecdd3;font-size:14px}
 .thinking{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu);font-size:13px;text-align:center}
 .ic.liked{color:#34d399}
 .ic.disliked{color:#fb7185}
 .ic.reading{color:var(--a2)}
 
-/* composer */
-.comp{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:26px calc(14px + var(--sar)) calc(16px + var(--sab)) calc(14px + var(--sal));background:linear-gradient(to top,var(--bg) 55%,transparent);transition:padding-left .34s}
+/* ---- Rich assistant Markdown, Tables & KaTeX ---- */
+.mb{color:rgba(245,243,255,.94);overflow-wrap:anywhere;line-height:1.68}
+.mb > :first-child{margin-top:0}
+.mb > :last-child{margin-bottom:0}
+.mb p{margin:0 0 11px}
+.mb h1,.mb h2,.mb h3,.mb h4{font-family:Fraunces,Georgia,serif;font-weight:500;margin:16px 0 8px;line-height:1.28;color:#fff}
+.mb h1{font-size:1.35em}.mb h2{font-size:1.18em}.mb h3{font-size:1.06em}.mb h4{font-size:1em;color:#DDD6FE}
+.mb ul,.mb ol{margin:8px 0 12px;padding-left:22px}
+.mb li{margin:4px 0}
+.mb li > p{margin:0}
+.mb strong{color:#fff;font-weight:600}
+.mb em{color:#EAE4FF}
+.mb a{color:var(--a2);text-decoration:underline;text-underline-offset:3px}
+.mb hr{border:0;border-top:1px solid rgba(255,255,255,.12);margin:16px 0}
+.mb blockquote{margin:10px 0;padding:8px 14px;border-left:3px solid var(--a1);background:rgba(255,255,255,.035);border-radius:0 10px 10px 0;color:var(--mu)}
+.mb code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);color:#E9D5FF}
+.codewrap{margin:12px 0;border-radius:14px;border:1px solid var(--bd);background:rgba(7,4,15,.8);overflow:hidden}
+.codehead{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.07);font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+.codecopy{background:none;border:1px solid rgba(255,255,255,.14);color:var(--mu);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer}
+.codecopy:hover{color:var(--tx);border-color:rgba(255,255,255,.32)}
+.codewrap pre{margin:0;padding:12px 14px;overflow-x:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#F5F3FF}
+.codewrap pre code{padding:0;border:0;background:none;font-size:inherit;color:inherit}
+
+/* Proper tabular form styling */
+.table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:14px 0;border-radius:14px;border:1px solid var(--bd);background:rgba(255,255,255,.03);backdrop-filter:blur(12px)}
+.mb table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.5;text-align:left;min-width:340px}
+.mb thead th{background:rgba(139,92,246,.15);background:color-mix(in srgb,var(--a1) 18%,rgba(255,255,255,.03));color:#fff;font-weight:600;padding:10px 14px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.mb tbody td{padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.07);color:rgba(245,243,255,.92);vertical-align:top}
+.mb tbody tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+.mb tbody tr:hover td{background:rgba(255,255,255,.055)}
+.mb tbody tr:last-child td{border-bottom:0}
+
+/* KaTeX math blocks & inline formulas */
+.math-block{margin:12px 0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1);overflow-x:auto;overflow-y:hidden;max-width:100%}
+.math-block .katex-display{margin:.15em 0}
+.katex{color:var(--tx);font-size:1.04em}
+.math-fallback{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;color:#E9D5FF}
+
+/* ---- Composer + Frosted Chat Bar + Snow Accumulation ---- */
+.comp{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:30px calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal));background:linear-gradient(to top,var(--bg) 55%,transparent);transition:padding-left .34s}
 .cin{display:flex;flex-direction:column;gap:8px;max-width:820px;margin:0 auto}
-.box{display:flex;align-items:flex-end;gap:8px;padding:10px 10px 10px 16px;border-radius:20px;border-color:rgba(139,92,246,.45);box-shadow:0 0 16px rgba(139,92,246,.22);transition:box-shadow .25s,border-color .25s}
-.box:focus-within{border-color:rgba(167,139,250,.9);box-shadow:0 0 0 1px rgba(139,92,246,.5),0 0 22px rgba(139,92,246,.5),0 0 54px rgba(139,92,246,.26)}
-textarea{flex:1;resize:none;max-height:150px;background:none;border:0;outline:0;padding:8px 0;color:var(--tx);font-size:16px}
-textarea:focus,textarea:focus-visible{outline:none}
-textarea::placeholder{color:rgba(168,158,194,.75)}
-#send{flex:none;width:42px;height:42px;min-width:42px;padding:0;font-size:18px}
+.box{
+  position:relative;
+  display:flex;
+  align-items:flex-end;
+  gap:8px;
+  padding:11px 12px 11px 16px;
+  border-radius:20px;
+  border:1.5px solid rgba(216,240,255,.52);
+  background:linear-gradient(180deg,rgba(24,20,40,.72),rgba(14,10,26,.76));
+  box-shadow:
+    inset 0 0 18px rgba(200,234,255,.22),
+    inset 0 1.5px 0 rgba(255,255,255,.72),
+    inset 0 -2px 12px rgba(176,225,255,.16),
+    0 0 22px rgba(186,230,253,.20),
+    0 0 24px rgba(139,92,246,.20);
+  transition:box-shadow .25s,border-color .25s;
+}
+.box:focus-within{
+  border-color:rgba(224,244,255,.85);
+  box-shadow:
+    inset 0 0 22px rgba(210,240,255,.28),
+    inset 0 1.5px 0 rgba(255,255,255,.85),
+    inset 0 -2px 14px rgba(176,225,255,.22),
+    0 0 0 1px rgba(186,230,253,.45),
+    0 0 28px rgba(186,230,253,.32),
+    0 0 48px rgba(139,92,246,.26);
+}
+.frost-rim{
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  z-index:1;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse 140px 44px at 0% 0%, rgba(232,246,255,.30), transparent 72%),
+    radial-gradient(ellipse 140px 44px at 100% 0%, rgba(232,246,255,.28), transparent 72%),
+    radial-gradient(ellipse 130px 38px at 0% 100%, rgba(208,236,255,.22), transparent 72%),
+    radial-gradient(ellipse 130px 38px at 100% 100%, rgba(208,236,255,.22), transparent 72%),
+    linear-gradient(to bottom, rgba(240,249,255,.16) 0%, transparent 18%, transparent 84%, rgba(208,236,255,.12) 100%),
+    linear-gradient(to right, rgba(224,244,255,.14) 0%, transparent 6%, transparent 94%, rgba(224,244,255,.14) 100%);
+}
+.frost-rim::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:2px;
+  background:linear-gradient(125deg,rgba(255,255,255,.65),rgba(186,230,253,.18) 28%,rgba(255,255,255,.06) 50%,rgba(186,230,253,.22) 74%,rgba(255,255,255,.6));
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask-composite:exclude;
+  opacity:.72;
+}
+#boxSnow{
+  position:absolute;
+  left:-24px;
+  width:calc(100% + 48px);
+  top:-22px;
+  height:112px;
+  pointer-events:none;
+  z-index:4;
+}
+textarea#inp{
+  position:relative;
+  z-index:2;
+  flex:1;
+  resize:none;
+  min-height:26px;
+  max-height:168px;
+  background:none;
+  border:0;
+  outline:0;
+  padding:6px 0;
+  color:var(--tx);
+  font-size:16px;
+  line-height:1.5;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+textarea#inp::-webkit-scrollbar{width:0;height:0;display:none}
+textarea#inp:focus,textarea#inp:focus-visible{outline:none}
+textarea#inp::placeholder{color:rgba(196,192,222,.78)}
+#send{position:relative;z-index:2;flex:none;width:42px;height:42px;min-width:42px;padding:0;font-size:18px}
+
 .toolrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mdl{position:relative;flex:none}
 .mpill{height:40px;min-height:40px;display:flex;align-items:center;gap:8px;padding:0 14px 0 15px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:500;color:var(--tx);border-color:rgba(139,92,246,.4)}
@@ -204,19 +333,60 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
 
 @media(min-width:900px){body.side .top,body.side .comp,body.side main{padding-left:calc(var(--sw) + 18px)}body.side .top{padding-left:calc(var(--sw) + 14px)}}
 @media(max-width:899px){body.side #bk{display:block}.seg button{padding:7px 8px;font-size:11px}.tt span{display:none}body.side main,body.side .top,body.side .comp{padding-left:calc(18px + var(--sal))}}
-
-/* foldables / narrow tablets in between (unfolded phones, book mode) */
 @media(min-width:600px) and (max-width:899px){aside{width:320px}main{max-width:640px}}
-/* short/landscape phones — keep hero compact so composer stays reachable */
-@media(max-height:480px) and (orientation:landscape){#hero{padding-top:1vh}.starters{display:none}.sub{margin:8px 0 14px}h1{font-size:26px}.comp{padding-top:10px}}
 
-/* login */
-#login{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.88);backdrop-filter:blur(10px)}
-.card{width:100%;max-width:370px;padding:34px 28px;border-radius:26px;text-align:center}
-.card h2{margin:6px 0 4px;font:500 26px Fraunces,Georgia,serif}.card p{margin:0 0 22px;font-size:13px;color:var(--mu)}
-.card .btn{width:100%;padding:13px;min-height:46px}
-#lerr{margin-top:12px;font-size:12px;color:#fda4af;min-height:16px}
-@media(max-width:380px){.card{padding:28px 20px}}
+/* ---- Authentication Modal ---- */
+#login{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.84);backdrop-filter:blur(10px);overflow-y:auto}
+.card{width:100%;max-width:390px;padding:30px 26px;border-radius:26px;text-align:center}
+.card h2{margin:6px 0 4px;font:500 26px Fraunces,Georgia,serif}
+.card p{margin:0 0 20px;font-size:13px;color:var(--mu)}
+.auth-form{display:flex;flex-direction:column;gap:10px;text-align:left}
+.auth-field{position:relative;display:flex;align-items:center}
+.auth-field input{
+  width:100%;
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.05);
+  color:var(--tx);
+  font-size:16px;
+  outline:0;
+  transition:border-color .2s,background .2s,box-shadow .2s;
+}
+.auth-field input::placeholder{color:rgba(168,158,194,.7)}
+.auth-field input:focus{border-color:var(--a1);background:rgba(255,255,255,.08);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.auth-field.has-eye input{padding-right:44px}
+.eye-btn{position:absolute;right:8px;background:none;border:0;color:var(--mu);cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:8px}
+.eye-btn:hover{color:var(--tx);background:rgba(255,255,255,.07)}
+.auth-form .btn{width:100%;padding:12px;min-height:46px;margin-top:2px;font-size:14.5px}
+.auth-links{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:12.5px}
+.link-btn{background:none;border:0;color:var(--mu);cursor:pointer;padding:2px 0;text-align:left}
+.link-btn:hover{color:var(--tx);text-decoration:underline}
+.auth-div{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--mu);font-size:12px}
+.auth-div::before,.auth-div::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.12)}
+.gbtn{
+  width:100%;
+  min-height:46px;
+  padding:11px 16px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.07);
+  color:#fff;
+  font-weight:500;
+  font-size:14.5px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  cursor:pointer;
+  transition:background .2s,border-color .2s,transform .1s;
+}
+.gbtn:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.32)}
+.gbtn:active{transform:scale(.98)}
+.gbtn:disabled{opacity:.45;cursor:not-allowed}
+#lerr{margin-top:12px;font-size:12.5px;color:#fda4af;min-height:18px;line-height:1.4}
+#lerr.ok{color:#6ee7b7}
+@media(max-width:380px){.card{padding:24px 18px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Market Analysis panel */
@@ -253,6 +423,7 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
 <body class="theme-violet">
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="neb" aria-hidden="true"></div>
+<canvas id="snow" aria-hidden="true"></canvas>
 
 <aside class="glass" aria-label="Sessions">
   <div class="sh"><div id="sideScale" class="float glow"></div><div class="brand gt">Libra</div></div>
@@ -260,7 +431,7 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
 
   <div id="searchChats">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input id="chatSearch" type="text" placeholder="Search chats">
+    <input id="chatSearch" type="text" placeholder="Search recent chats">
   </div>
 
   <div class="navrow">
@@ -284,7 +455,7 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
     </button>
   </div>
 
-  <div class="lbl">Recent advisory</div>
+  <div class="lbl"><span id="histHeading">Recent chats</span><span class="lbl-cnt" id="chatCnt">0</span></div>
   <div id="sideScroll"><div id="hist"></div></div>
 
   <div id="knowbar" title="What Libra knows about you">
@@ -351,7 +522,9 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
 
 <form id="form" class="comp">
   <div class="cin">
-    <div class="box glass">
+    <div id="chatBox" class="box glass">
+      <div class="frost-rim" aria-hidden="true"></div>
+      <canvas id="boxSnow" aria-hidden="true"></canvas>
       <textarea id="inp" rows="1" placeholder="Ask Libra to pressure-test a decision, strategy, or idea..." aria-label="Message"></textarea>
       <button id="send" class="btn" type="submit" aria-label="Send">→</button>
     </div>
@@ -373,15 +546,45 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
       </div>
     </div>
   </div>
-  <div class="note">✦ The scale is cosmic, not bent by reality. It weighs possibilities, not certainties — test what matters against the real world.</div>
+  <div class="note">✦ The scale is cosmic, not bent by reality. It weighs possibilities, not certainties. Test what matters against the real world.</div>
 </form>
 
 <div id="login">
   <div class="card glass">
     <div id="loginScale" class="float glow" style="display:flex;justify-content:center"></div>
     <h2 class="gt">Welcome to Libra</h2>
-    <p>Sign in to start weighing decisions.</p>
-    <button id="google" class="btn" type="button">Sign in with Google</button>
+    <p id="authSub">Sign in to start weighing decisions.</p>
+
+    <form id="authForm" class="auth-form" novalidate>
+      <div class="auth-field">
+        <input id="authEmail" type="email" placeholder="Email address" autocomplete="email" required>
+      </div>
+      <div class="auth-field has-eye">
+        <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button id="togglePass" class="eye-btn" type="button" aria-label="Show password" title="Show password">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <button id="authSubmit" class="btn" type="submit">Sign in</button>
+    </form>
+
+    <div class="auth-links">
+      <button id="forgotPass" class="link-btn" type="button">Forgot password?</button>
+      <button id="toggleAuthMode" class="link-btn" type="button">Create an account</button>
+    </div>
+
+    <div class="auth-div"><span>or</span></div>
+
+    <button id="google" class="gbtn" type="button">
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+      </svg>
+      <span>Sign in with Google</span>
+    </button>
+
     <div id="lerr" role="alert"></div>
   </div>
 </div>
@@ -420,7 +623,17 @@ textarea::placeholder{color:rgba(168,158,194,.75)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCe1OtoNvHIqNPRaAqTgqGF3E6q0MYrpnM",
@@ -436,7 +649,230 @@ const WORDS = ["Weighing", "Scaling", "Checking", "Balancing", "Justifying"];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+
+/* ---------- Rich Markdown + Table + KaTeX Renderer ---------- */
+function renderKatexExpr(expr, displayMode) {
+  const cleaned = String(expr)
+    .trim()
+    .replace(/(?<!\\)\$(\d)/g, (_, d) => "\\$" + d);
+  if (window.katex && typeof window.katex.renderToString === "function") {
+    try {
+      const html = window.katex.renderToString(cleaned, {
+        displayMode,
+        throwOnError: false,
+        strict: false,
+        trust: false
+      });
+      return displayMode
+        ? `<div class="math-block">${html}</div>`
+        : `<span class="math-inline">${html}</span>`;
+    } catch (_) {}
+  }
+  return displayMode
+    ? `<div class="math-block"><span class="math-fallback">${esc(expr)}</span></div>`
+    : `<span class="math-fallback">${esc(expr)}</span>`;
+}
+
+function renderMarkdown(raw) {
+  let src = String(raw || "").replace(/\r\n?/g, "\n");
+  const codeBlocks = [];
+  const inlineCodes = [];
+  const mathItems = [];
+  const tok = (type, idx) => `\uE000${type}${idx}\uE001`;
+
+  // 1. Protect fenced code blocks
+  src = src.replace(/```([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)```/g, (_, lang, body) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push({ lang: lang || "code", body: body.replace(/\n$/, "") });
+    return `\n${tok("CB", idx)}\n`;
+  });
+
+  // 2. Protect inline code
+  src = src.replace(/`([^`\n]+?)`/g, (_, code) => {
+    const idx = inlineCodes.length;
+    inlineCodes.push(code);
+    return tok("IC", idx);
+  });
+
+  // 3. Protect display math $$...$$ and \[...\]
+  src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+    const idx = mathItems.length;
+    mathItems.push(renderKatexExpr(expr, true));
+    return `\n${tok("MB", idx)}\n`;
+  });
+  src = src.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => {
+    const idx = mathItems.length;
+    mathItems.push(renderKatexExpr(expr, true));
+    return `\n${tok("MB", idx)}\n`;
+  });
+
+  // 4. Protect inline math \(...\) and safe $...$ (ignoring plain currency like $500 and $1,200)
+  src = src.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => {
+    const idx = mathItems.length;
+    mathItems.push(renderKatexExpr(expr, false));
+    return tok("MI", idx);
+  });
+  src = src.replace(/(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/g, (full, expr) => {
+    if (/^\d[\d,.]*(?:\s*(?:k|m|b))?\s+(?:and|or|to|vs|versus|per)\b/i.test(expr.trim())) {
+      return full;
+    }
+    const idx = mathItems.length;
+    mathItems.push(renderKatexExpr(expr, false));
+    return tok("MI", idx);
+  });
+
+  const renderInline = (text) => {
+    let s = esc(text);
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+    s = s.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(?<!\w)__([^_\n]+?)__(?!\w)/g, "<strong>$1</strong>");
+    s = s.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
+    s = s.replace(/(?<!\w)_([^_\n]+?)_(?!\w)/g, "<em>$1</em>");
+    s = s.replace(/~~([^~\n]+?)~~/g, "<del>$1</del>");
+    s = s.replace(/\uE000IC(\d+)\uE001/g, (_, i) => `<code>${esc(inlineCodes[Number(i)])}</code>`);
+    s = s.replace(/\uE000M[IB](\d+)\uE001/g, (_, i) => mathItems[Number(i)]);
+    return s;
+  };
+
+  const splitTableRow = (line) => {
+    let s = line.trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+    return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim());
+  };
+
+  const isTableSep = (line) => {
+    if (!line || !line.includes("|")) return false;
+    const cells = splitTableRow(line);
+    return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  };
+
+  const parseAligns = (line) => splitTableRow(line).map((c) => {
+    if (c.startsWith(":") && c.endsWith(":")) return "center";
+    if (c.endsWith(":")) return "right";
+    return "left";
+  });
+
+  const lines = src.split("\n");
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) { i++; continue; }
+
+    const cbMatch = trimmed.match(/^\uE000CB(\d+)\uE001$/);
+    if (cbMatch) {
+      const cb = codeBlocks[Number(cbMatch[1])];
+      out.push(
+        `<div class="codewrap"><div class="codehead"><span>${esc(cb.lang)}</span><button class="codecopy" type="button">Copy</button></div><pre><code>${esc(cb.body)}</code></pre></div>`
+      );
+      i++; continue;
+    }
+
+    const mbMatch = trimmed.match(/^\uE000MB(\d+)\uE001$/);
+    if (mbMatch) {
+      out.push(mathItems[Number(mbMatch[1])]);
+      i++; continue;
+    }
+
+    if (/^(?:---+|___+|\*\*\*+)$/.test(trimmed)) {
+      out.push("<hr>");
+      i++; continue;
+    }
+
+    const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const lvl = hMatch[1].length;
+      out.push(`<h${lvl}>${renderInline(hMatch[2].trim())}</h${lvl}>`);
+      i++; continue;
+    }
+
+    if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      const aligns = parseAligns(lines[i + 1]);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length) {
+        const rowLine = lines[i];
+        const rt = rowLine.trim();
+        if (!rt || !rowLine.includes("|") || /^\uE000(?:CB|MB)\d+\uE001$/.test(rt)) break;
+        bodyRows.push(splitTableRow(rowLine));
+        i++;
+      }
+      const ths = headers.map((h, idx) => `<th style="text-align:${aligns[idx] || "left"}">${renderInline(h)}</th>`).join("");
+      const trs = bodyRows.map((row) => {
+        const colCount = Math.max(headers.length, row.length);
+        let tds = "";
+        for (let c = 0; c < colCount; c++) {
+          tds += `<td style="text-align:${aligns[c] || "left"}">${renderInline(row[c] || "")}</td>`;
+        }
+        return `<tr>${tds}</tr>`;
+      }).join("");
+      out.push(`<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+      continue;
+    }
+
+    if (/^\s*>\s?/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ""));
+        i++;
+      }
+      out.push(`<blockquote>${qLines.map((l) => renderInline(l)).join("<br>")}</blockquote>`);
+      continue;
+    }
+
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`);
+        i++;
+      }
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    const olFirst = line.match(/^\s*(\d+)\.\s+(.+)$/);
+    if (olFirst) {
+      const startNum = Number(olFirst[1]);
+      const items = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^\s*\d+\.\s+(.+)$/);
+        if (!m) break;
+        items.push(`<li>${renderInline(m[1])}</li>`);
+        i++;
+      }
+      out.push(`<ol${startNum !== 1 ? ` start="${startNum}"` : ""}>${items.join("")}</ol>`);
+      continue;
+    }
+
+    const pLines = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      const ct = cur.trim();
+      if (!ct) break;
+      if (/^\uE000(?:CB|MB)\d+\uE001$/.test(ct)) break;
+      if (/^(?:#{1,4}\s+|(?:---+|___+|\*\*\*+)$|\s*>\s?|\s*[-*+]\s+|\s*\d+\.\s+)/.test(cur)) break;
+      if (cur.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) break;
+      pLines.push(renderInline(cur));
+      i++;
+    }
+    if (pLines.length) out.push(`<p>${pLines.join("<br>")}</p>`);
+  }
+
+  let html = out.join("");
+  html = html.replace(/\uE000CB(\d+)\uE001/g, (_, idx) => {
+    const cb = codeBlocks[Number(idx)];
+    return `<div class="codewrap"><div class="codehead"><span>${esc(cb.lang)}</span><button class="codecopy" type="button">Copy</button></div><pre><code>${esc(cb.body)}</code></pre></div>`;
+  });
+  html = html.replace(/\uE000M[IB](\d+)\uE001/g, (_, idx) => mathItems[Number(idx)]);
+  return html;
+}
 
 /* ---------- Libra scales SVG ---------- */
 const scales = (size, cls = "") => `
@@ -448,7 +884,7 @@ const scales = (size, cls = "") => `
     <g class="pr"><path d="M39 16L35 25.5M39 16L43 25.5" stroke="#EC4899" stroke-width="1"/><path d="M34.2 25.5C34.2 28.6 36.3 30.2 39 30.2C41.7 30.2 43.8 28.6 43.8 25.5H34.2Z" stroke="#EC4899" stroke-width="1" fill="rgba(236,72,153,.25)"/></g>
   </g>
 </svg>`;
-$("sideScale").innerHTML = scales(88);
+$("sideScale").innerHTML = scales(84);
 $("heroScale").innerHTML = scales(140);
 $("loginScale").innerHTML = scales(84);
 
@@ -479,23 +915,316 @@ function drawSky() {
 }
 sizeSky(); addEventListener("resize", sizeSky); requestAnimationFrame(drawSky);
 
+/* ---------- Falling Snow Everywhere + Chat-Bar Pile & Falling Off ---------- */
+const snowCv = $("snow"), snowCx = snowCv.getContext("2d");
+const boxSnowCv = $("boxSnow"), boxSnowCx = boxSnowCv.getContext("2d");
+const chatBox = $("chatBox");
+
+let snowFlakes = [];
+let pile = [];
+let shedFlakes = [];
+let boxW = 0, boxPadX = 24, boxTopY = 22, boxCanvasW = 0, boxCanvasH = 112;
+const MAX_PILE_H = 12;
+
+function isChatBarUncovered() {
+  if (!$("login").classList.contains("hidden")) return false;
+  if (!$("kmodal").classList.contains("hidden")) return false;
+  if (!$("market").classList.contains("hidden")) return false;
+  if (!$("projects").classList.contains("hidden")) return false;
+  if (document.body.classList.contains("side") && innerWidth < 900) return false;
+  return true;
+}
+
+function makeFlake(randomY = false) {
+  return {
+    x: Math.random() * innerWidth,
+    y: randomY ? Math.random() * innerHeight : -8 - Math.random() * 40,
+    r: 1.1 + Math.random() * 2.3,
+    vy: 0.7 + Math.random() * 1.25,
+    vx: (Math.random() - 0.5) * 0.35,
+    swayP: Math.random() * Math.PI * 2,
+    swayS: 0.014 + Math.random() * 0.025,
+    swayA: 0.25 + Math.random() * 0.55,
+    alpha: 0.45 + Math.random() * 0.48
+  };
+}
+
+function sizeSnow() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const w = innerWidth, h = innerHeight;
+  snowCv.width = w * d; snowCv.height = h * d;
+  snowCx.setTransform(d, 0, 0, d, 0, 0);
+  const target = Math.min(135, Math.max(48, Math.floor((w * h) / 13500)));
+  if (snowFlakes.length < target) {
+    while (snowFlakes.length < target) snowFlakes.push(makeFlake(true));
+  } else {
+    snowFlakes.length = target;
+  }
+}
+
+function sizeBoxSnow() {
+  const r = chatBox.getBoundingClientRect();
+  if (!r.width) return;
+  const d = Math.min(devicePixelRatio || 1, 2);
+  boxW = r.width;
+  boxCanvasW = boxW + boxPadX * 2;
+  boxCanvasH = 112;
+  boxSnowCv.width = boxCanvasW * d;
+  boxSnowCv.height = boxCanvasH * d;
+  boxSnowCx.setTransform(d, 0, 0, d, 0, 0);
+
+  const nextBuckets = Math.max(48, Math.floor((boxW - 24) / 4));
+  if (pile.length !== nextBuckets) {
+    const prev = pile;
+    pile = new Array(nextBuckets).fill(0);
+    for (let i = 0; i < nextBuckets; i++) {
+      if (prev.length) {
+        const oldIdx = Math.min(prev.length - 1, Math.floor((i / nextBuckets) * prev.length));
+        pile[i] = prev[oldIdx];
+      } else {
+        const edge = Math.min(i, nextBuckets - 1 - i) / Math.max(1, nextBuckets * 0.12);
+        pile[i] = Math.min(1, edge) * (1.2 + Math.sin(i * 0.35) * 0.45);
+      }
+    }
+  }
+}
+
+function spawnShed(localX, localY, vxDir, count = 1) {
+  for (let k = 0; k < count; k++) {
+    shedFlakes.push({
+      x: localX + (Math.random() - 0.5) * 5,
+      y: localY + Math.random() * 2,
+      vx: vxDir * (0.35 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.4,
+      vy: 0.45 + Math.random() * 0.9,
+      r: 1.5 + Math.random() * 2.1,
+      alpha: 0.92
+    });
+  }
+}
+
+function shedBurst() {
+  if (!pile.length || !boxW) return;
+  const usableW = boxW - 24;
+  for (let k = 0; k < 16; k++) {
+    const idx = Math.floor(Math.random() * pile.length);
+    if (pile[idx] > 1.2) {
+      const lx = boxPadX + 12 + (idx / Math.max(1, pile.length - 1)) * usableW;
+      const ly = boxTopY - pile[idx] * 0.4;
+      const dir = idx < pile.length * 0.5 ? -1 : 1;
+      spawnShed(lx, ly, dir * 0.7, 1);
+      pile[idx] = Math.max(0.4, pile[idx] - 0.9);
+    }
+  }
+}
+
+function stepSnow() {
+  const w = innerWidth, h = innerHeight;
+  snowCx.clearRect(0, 0, w, h);
+
+  const uncovered = isChatBarUncovered();
+  const rect = uncovered ? chatBox.getBoundingClientRect() : null;
+  const canLand = uncovered && rect && rect.width > 40 && pile.length > 0;
+  const usableLeft = canLand ? rect.left + 12 : 0;
+  const usableRight = canLand ? rect.right - 12 : 0;
+  const usableW = Math.max(1, usableRight - usableLeft);
+
+  for (let i = 0; i < snowFlakes.length; i++) {
+    const f = snowFlakes[i];
+    f.swayP += f.swayS;
+    f.x += f.vx + Math.sin(f.swayP) * f.swayA;
+    f.y += f.vy;
+
+    if (canLand && f.x >= usableLeft && f.x <= usableRight) {
+      const rel = (f.x - usableLeft) / usableW;
+      const idx = Math.max(0, Math.min(pile.length - 1, Math.floor(rel * pile.length)));
+      const surfaceY = rect.top - pile[idx] * 0.85;
+      if (f.y >= surfaceY - 1 && f.y <= rect.top + 8) {
+        const gain = 0.48 + f.r * 0.28;
+        pile[idx] += gain;
+        if (idx > 0) pile[idx - 1] += gain * 0.55;
+        if (idx < pile.length - 1) pile[idx + 1] += gain * 0.55;
+        snowFlakes[i] = makeFlake(false);
+        continue;
+      }
+    }
+
+    if (f.y > h + 8) {
+      snowFlakes[i] = makeFlake(false);
+      continue;
+    }
+    if (f.x < -10) f.x = w + 8;
+    if (f.x > w + 10) f.x = -8;
+
+    snowCx.globalAlpha = f.alpha;
+    snowCx.fillStyle = "#F0F9FF";
+    snowCx.beginPath();
+    snowCx.arc(f.x, f.y, f.r, 0, 6.283);
+    snowCx.fill();
+  }
+  snowCx.globalAlpha = 1;
+
+  if (boxW > 0 && pile.length > 0) {
+    boxSnowCx.clearRect(0, 0, boxCanvasW, boxCanvasH);
+
+    const spanW = boxW - 24;
+    const stepX = spanW / Math.max(1, pile.length - 1);
+
+    for (let i = 0; i < pile.length; i++) {
+      const distEdge = Math.min(i, pile.length - 1 - i);
+      const cap = distEdge < 7 ? MAX_PILE_H * (0.28 + distEdge * 0.1) : MAX_PILE_H;
+      if (pile[i] > cap) {
+        const excess = pile[i] - cap;
+        pile[i] -= excess * 0.35;
+        const lx = boxPadX + 12 + i * stepX;
+        if (Math.random() < 0.25) {
+          const dir = i < pile.length * 0.5 ? -1 : 1;
+          spawnShed(lx, boxTopY - pile[i] * 0.5, dir * 0.65, 1);
+        }
+      }
+      if (i < pile.length - 1) {
+        const diff = pile[i] - pile[i + 1];
+        if (diff > 0.65) {
+          const shift = diff * 0.22;
+          pile[i] -= shift;
+          pile[i + 1] += shift;
+        } else if (diff < -0.65) {
+          const shift = (-diff) * 0.22;
+          pile[i + 1] -= shift;
+          pile[i] += shift;
+        }
+      }
+    }
+
+    const leftShoulder = pile[0] + pile[1] + pile[2];
+    const rightShoulder = pile[pile.length - 1] + pile[pile.length - 2] + pile[pile.length - 3];
+    if (leftShoulder > 4.2 && Math.random() < 0.18) {
+      pile[0] = Math.max(0.2, pile[0] - 0.6);
+      pile[1] = Math.max(0.3, pile[1] - 0.4);
+      spawnShed(boxPadX + 10, boxTopY + 2, -0.95, 1);
+    }
+    if (rightShoulder > 4.2 && Math.random() < 0.18) {
+      pile[pile.length - 1] = Math.max(0.2, pile[pile.length - 1] - 0.6);
+      pile[pile.length - 2] = Math.max(0.3, pile[pile.length - 2] - 0.4);
+      spawnShed(boxPadX + boxW - 10, boxTopY + 2, 0.95, 1);
+    }
+
+    if (Math.random() < 0.08) {
+      const idx = Math.floor(Math.random() * pile.length);
+      if (pile[idx] > 4.5) {
+        pile[idx] -= 0.45;
+        const lx = boxPadX + 12 + idx * stepX;
+        spawnShed(lx, boxTopY + 1, (Math.random() - 0.5) * 0.5, 1);
+      }
+    }
+
+    boxSnowCx.save();
+    boxSnowCx.beginPath();
+    const startX = boxPadX + 11;
+    const endX = boxPadX + boxW - 11;
+    boxSnowCx.moveTo(startX, boxTopY + 1.5);
+    for (let i = 0; i < pile.length; i++) {
+      const px = boxPadX + 12 + i * stepX;
+      const py = boxTopY - pile[i];
+      if (i === 0) {
+        boxSnowCx.lineTo(px, py);
+      } else {
+        const prevX = boxPadX + 12 + (i - 1) * stepX;
+        const prevY = boxTopY - pile[i - 1];
+        const midX = (prevX + px) * 0.5;
+        const midY = (prevY + py) * 0.5;
+        boxSnowCx.quadraticCurveTo(prevX, prevY, midX, midY);
+      }
+    }
+    boxSnowCx.lineTo(endX, boxTopY + 1.5);
+    for (let i = pile.length - 1; i >= 0; i--) {
+      const px = boxPadX + 12 + i * stepX;
+      const overhang = Math.min(3.5, pile[i] * 0.25);
+      const wave = Math.sin(i * 0.7) * 0.8;
+      boxSnowCx.lineTo(px, boxTopY + 1.8 + overhang + wave);
+    }
+    boxSnowCx.closePath();
+
+    const grad = boxSnowCx.createLinearGradient(0, boxTopY - MAX_PILE_H, 0, boxTopY + 6);
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+    grad.addColorStop(0.65, "rgba(232, 246, 255, 0.92)");
+    grad.addColorStop(1, "rgba(186, 230, 253, 0.82)");
+    boxSnowCx.shadowColor = "rgba(224, 242, 254, 0.45)";
+    boxSnowCx.shadowBlur = 7;
+    boxSnowCx.fillStyle = grad;
+    boxSnowCx.fill();
+    boxSnowCx.restore();
+
+    for (let i = shedFlakes.length - 1; i >= 0; i--) {
+      const sf = shedFlakes[i];
+      sf.vy += 0.055;
+      sf.vx *= 0.99;
+      sf.x += sf.vx;
+      sf.y += sf.vy;
+      sf.alpha -= 0.012;
+      if (sf.y > boxCanvasH + 4 || sf.alpha <= 0.02) {
+        shedFlakes.splice(i, 1);
+        continue;
+      }
+      boxSnowCx.globalAlpha = sf.alpha;
+      boxSnowCx.fillStyle = "#F0F9FF";
+      boxSnowCx.beginPath();
+      boxSnowCx.arc(sf.x, sf.y, sf.r, 0, 6.283);
+      boxSnowCx.fill();
+    }
+    boxSnowCx.globalAlpha = 1;
+  }
+
+  requestAnimationFrame(stepSnow);
+}
+
+sizeSnow();
+sizeBoxSnow();
+addEventListener("resize", () => { sizeSnow(); sizeBoxSnow(); });
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(sizeBoxSnow).observe(chatBox);
+}
+requestAnimationFrame(stepSnow);
+
 /* ---------- State ---------- */
 let user = null, convs = [], activeId = null, busy = false, mode = "Medium", webOn = false;
-let viewFilter = "all"; // all | archived | project:<id>
+let viewFilter = "all";
 let chatQuery = "";
 const key = () => "libra_convs_v4_" + (user ? user.uid : "guest");
 const themeKey = () => "libra_theme_" + (user ? user.uid : "guest");
-const load = () => { try { return JSON.parse(localStorage.getItem(key())) || []; } catch (_) { return []; } };
+const load = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key())) || [];
+    return Array.isArray(raw) ? raw.map((c, idx) => ({
+      ...c,
+      updatedAt: c.updatedAt || Number(String(c.id || "").replace(/\D/g, "")) || (Date.now() - idx * 60000)
+    })) : [];
+  } catch (_) { return []; }
+};
 const save = () => { try { localStorage.setItem(key(), JSON.stringify(convs.slice(0, 80))); } catch (_) {} };
 const toBottom = () => scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+
+function relTime(ts) {
+  if (!ts) return "";
+  const diff = Math.max(0, Date.now() - ts);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return mins + "m ago";
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + "h ago";
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return days + "d ago";
+  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 /* ---------- Theme ---------- */
 const THEMES = ["violet", "blue", "red", "green", "gold", "mono"];
 function applyTheme(t) {
+  const valid = THEMES.includes(t) ? t : "violet";
   THEMES.forEach((x) => document.body.classList.remove("theme-" + x));
-  document.body.classList.add("theme-" + t);
-  document.querySelectorAll(".sw").forEach((s) => s.classList.toggle("on", s.dataset.theme === t));
-  try { localStorage.setItem(themeKey(), t); } catch (_) {}
+  document.body.classList.add("theme-" + valid);
+  document.querySelectorAll(".sw").forEach((s) => s.classList.toggle("on", s.dataset.theme === valid));
+  try { localStorage.setItem(themeKey(), valid); } catch (_) {}
 }
 (function initTheme() {
   let saved = "violet";
@@ -512,7 +1241,6 @@ if (innerWidth >= 900) document.body.classList.add("side");
 function setSideLock() { document.body.style.overflow = (document.body.classList.contains("side") && innerWidth < 900) ? "hidden" : ""; }
 $("menu").onclick = () => { document.body.classList.toggle("side"); setSideLock(); };
 $("bk").onclick = () => { document.body.classList.remove("side"); setSideLock(); };
-// Adapt to foldables/tablets changing width at runtime (unfold, fold, rotate)
 let wasWide = innerWidth >= 900;
 addEventListener("resize", () => {
   const isWide = innerWidth >= 900;
@@ -688,7 +1416,7 @@ $("navArchived").onclick = () => {
 /* ---------- Chat search ---------- */
 $("chatSearch").addEventListener("input", (e) => { chatQuery = e.target.value.trim().toLowerCase(); renderHist(); });
 
-/* ---------- Row context menu (pin/rename/archive/delete) ---------- */
+/* ---------- Row context menu ---------- */
 let openMenuEl = null;
 function closeRowMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
 document.addEventListener("click", (e) => { if (openMenuEl && !openMenuEl.contains(e.target)) closeRowMenu(); });
@@ -701,23 +1429,38 @@ function openRowMenu(anchor, conv) {
   m.innerHTML = `
     <button type="button" data-a="pin">${conv.pinned ? "📌 Unpin" : "📌 Pin"}</button>
     <button type="button" data-a="rename">✏️ Rename</button>
+    ${projects.length ? '<button type="button" data-a="project">📁 Assign project</button>' : ""}
     <button type="button" data-a="archive">${archived ? "📤 Unarchive" : "🗄️ Archive"}</button>
     <hr>
     <button type="button" class="danger" data-a="delete">🗑️ Delete</button>`;
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
-  const mw = 168;
+  const mw = 176;
   let left = r.right + 6;
   if (left + mw > innerWidth - 8) left = r.left - mw - 6;
   m.style.left = Math.max(8, left) + "px";
-  m.style.top = Math.min(r.top, innerHeight - 180) + "px";
+  m.style.top = Math.min(r.top, innerHeight - 210) + "px";
   openMenuEl = m;
   m.querySelector('[data-a="pin"]').onclick = () => { conv.pinned = !conv.pinned; save(); renderHist(); closeRowMenu(); };
+  const projBtn = m.querySelector('[data-a="project"]');
+  if (projBtn) {
+    projBtn.onclick = () => {
+      const names = projects.map((p, idx) => `${idx + 1}. ${p.name}`).join("\n");
+      const pick = prompt(`Enter project number (or 0 to unassign):\n${names}`);
+      if (pick !== null) {
+        const n = Number(pick.trim());
+        if (n === 0) conv.projectId = null;
+        else if (n >= 1 && n <= projects.length) conv.projectId = projects[n - 1].id;
+        save(); renderHist(); renderProjects();
+      }
+      closeRowMenu();
+    };
+  }
   m.querySelector('[data-a="archive"]').onclick = () => { conv.archived = !conv.archived; if (conv.archived) conv.pinned = false; save(); renderHist(); closeRowMenu(); };
   m.querySelector('[data-a="delete"]').onclick = () => {
     convs = convs.filter((z) => z.id !== conv.id);
     if (activeId === conv.id) newBalance();
-    save(); renderHist(); closeRowMenu();
+    save(); renderHist(); renderProjects(); closeRowMenu();
   };
   m.querySelector('[data-a="rename"]').onclick = () => { closeRowMenu(); renderHist(conv.id); };
 }
@@ -726,7 +1469,8 @@ function openRowMenu(anchor, conv) {
 function speak(text) {
   try {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const clean = String(text).replace(/\$\$[\s\S]*?\$\$/g, "").replace(/[*#`|_]/g, "");
+    const u = new SpeechSynthesisUtterance(clean);
     speechSynthesis.speak(u);
   } catch (_) {}
 }
@@ -773,7 +1517,13 @@ function addMsg(role, text, meta, msgObj) {
   const d = document.createElement("div");
   d.className = "msg " + role;
   if (role === "assistant") {
-    d.innerHTML = `<div class="mh">Libra${meta ? ` <span class="tag">${esc(meta)}</span>` : ""}</div><div class="mb">${fmt(text)}</div>${assistantActionsHTML()}`;
+    d.innerHTML = `<div class="mh">Libra${meta ? ` <span class="tag">${esc(meta)}</span>` : ""}</div><div class="mb">${renderMarkdown(text)}</div>${assistantActionsHTML()}`;
+    d.querySelectorAll(".codecopy").forEach((btn) => {
+      btn.onclick = () => {
+        const codeText = btn.closest(".codewrap").querySelector("pre code").textContent;
+        copyText(codeText, btn);
+      };
+    });
     wireAssistantActions(d, msgObj);
   } else if (role === "user") {
     d.innerHTML = `<div class="ubub">${esc(text)}</div>${userActionsHTML()}`;
@@ -811,7 +1561,11 @@ function wireUserActions(d, msgObj) {
 
 function wireAssistantActions(d, msgObj) {
   d.querySelector('[data-act="copy"]').onclick = (e) => copyText(msgObj ? msgObj.content : d.querySelector(".mb").textContent, e.currentTarget);
-  d.querySelector('[data-act="read"]').onclick = (e) => { speak(msgObj ? msgObj.content : d.querySelector(".mb").textContent); e.currentTarget.classList.add("reading"); setTimeout(() => e.currentTarget.classList.remove("reading"), 1500); };
+  d.querySelector('[data-act="read"]').onclick = (e) => {
+    speak(msgObj ? msgObj.content : d.querySelector(".mb").textContent);
+    e.currentTarget.classList.add("reading");
+    setTimeout(() => e.currentTarget.classList.remove("reading"), 1500);
+  };
   const likeBtn = d.querySelector('[data-act="like"]');
   const dislikeBtn = d.querySelector('[data-act="dislike"]');
   likeBtn.onclick = () => { likeBtn.classList.toggle("liked"); dislikeBtn.classList.remove("disliked"); };
@@ -827,6 +1581,11 @@ function editAndResubmit(msgObj, newText) {
   conv.messages = conv.messages.slice(0, idx);
   $("thread").innerHTML = "";
   conv.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
+  const uMsg = { role: "user", content: newText };
+  conv.messages.push(uMsg);
+  conv.updatedAt = Date.now();
+  addMsg("user", newText, null, uMsg);
+  renderHist();
   sendToModel(conv, newText);
 }
 
@@ -854,7 +1613,8 @@ function addThinking() {
   const timer = setInterval(() => {
     const slow = Date.now() - t0 > 10000;
     i = (i + 1) % WORDS.length;
-    d.querySelector("#tw").textContent = slow ? "Waking the server — the first reply can take up to a minute…" : WORDS[i] + "…";
+    const tw = d.querySelector("#tw");
+    if (tw) tw.textContent = slow ? "Waking the server — the first reply can take up to a minute…" : WORDS[i] + "…";
   }, 1000);
   return { stop() { clearInterval(timer); d.remove(); } };
 }
@@ -868,7 +1628,7 @@ function setGreeting() {
     : h < 21 ? ["Good evening"]
     : ["Good night", "Quiet night"];
   const g = set[h % set.length];
-  const first = user ? (user.displayName || user.email || "").split(/[ @]/)[0] : "";
+  const first = user ? (user.displayName || user.email || "").split(/[ @.]/)[0] : "";
   $("greet").textContent = first ? g + ", " + first + "." : g + ".";
 }
 setInterval(() => { if (!$("hero").classList.contains("hidden")) setGreeting(); }, 300000);
@@ -876,13 +1636,26 @@ function showHero() { $("thread").classList.add("hidden"); $("thread").innerHTML
 
 function visibleConvs() {
   let list = convs;
-  if (viewFilter === "archived") list = list.filter((c) => c.archived);
-  else if (viewFilter.startsWith("project:")) { const pid = viewFilter.slice(8); list = list.filter((c) => c.projectId === pid && !c.archived); }
-  else list = list.filter((c) => !c.archived);
+  if (viewFilter === "archived") {
+    $("histHeading").textContent = "Archived chats";
+    list = list.filter((c) => c.archived);
+  } else if (viewFilter.startsWith("project:")) {
+    const pid = viewFilter.slice(8);
+    const pObj = projects.find((p) => p.id === pid);
+    $("histHeading").textContent = pObj ? pObj.name : "Project chats";
+    list = list.filter((c) => c.projectId === pid && !c.archived);
+  } else {
+    $("histHeading").textContent = "Recent chats";
+    list = list.filter((c) => !c.archived);
+  }
   if (chatQuery) {
     list = list.filter((c) => c.title.toLowerCase().includes(chatQuery) || c.messages.some((m) => m.content.toLowerCase().includes(chatQuery)));
   }
-  return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+  return [...list].sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
 }
 
 function renderHist(renamingId) {
@@ -891,8 +1664,9 @@ function renderHist(renamingId) {
   h.innerHTML = "";
   const list = visibleConvs();
   $("archCnt").textContent = convs.filter((c) => c.archived).length;
+  $("chatCnt").textContent = list.length;
   if (!list.length) {
-    h.innerHTML = `<div class="empty">${chatQuery ? "No chats match" : (viewFilter === "archived" ? "No archived chats" : "No sessions yet")}</div>`;
+    h.innerHTML = `<div class="empty">${chatQuery ? "No matching chats" : (viewFilter === "archived" ? "No archived chats" : "No recent chats yet — start a balance above.")}</div>`;
     return;
   }
   for (const c of list) {
@@ -908,12 +1682,21 @@ function renderHist(renamingId) {
       rnInp.addEventListener("blur", commit);
       continue;
     }
-    row.innerHTML = `<span class="ht">${c.pinned ? '<span class="pn">📌</span>' : ""}${esc(c.title)}</span><button class="more" type="button" title="More" aria-label="More options">⋯</button>`;
+    const count = c.messages ? c.messages.length : 0;
+    const when = relTime(c.updatedAt);
+    const metaLine = [when, count ? `${count} msg${count === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+    row.innerHTML = `
+      <div class="hmain">
+        <span class="ht">${c.pinned ? '<span class="pn">📌</span>' : ""}${esc(c.title)}</span>
+        ${metaLine ? `<span class="hmeta">${esc(metaLine)}</span>` : ""}
+      </div>
+      <button class="more" type="button" title="More" aria-label="More options">⋯</button>`;
     row.onclick = () => openConv(c.id);
     row.querySelector(".more").onclick = (ev) => { ev.stopPropagation(); openRowMenu(ev.currentTarget, c); };
     h.appendChild(row);
   }
 }
+
 function openConv(id) {
   const c = convs.find((z) => z.id === id);
   if (!c) return;
@@ -936,16 +1719,23 @@ function newBalance() {
 }
 $("newb").onclick = newBalance;
 
-/* ---------- Composer ---------- */
+/* ---------- Composer (scrollbar-free autosize) ---------- */
 const inp = $("inp");
-function autosize() { inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 150) + "px"; }
+function autosize() {
+  inp.style.height = "auto";
+  const max = 168;
+  const sh = inp.scrollHeight;
+  inp.style.height = Math.min(sh, max) + "px";
+  inp.style.overflowY = sh > max ? "auto" : "hidden";
+}
 inp.addEventListener("input", autosize);
 inp.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
 });
 document.querySelectorAll(".starters button").forEach((b) => {
-  b.onclick = () => { inp.value = b.dataset.p; $("form").requestSubmit(); };
+  b.onclick = () => { inp.value = b.dataset.p; autosize(); $("form").requestSubmit(); };
 });
+autosize();
 
 $("form").onsubmit = async (e) => {
   e.preventDefault();
@@ -953,18 +1743,30 @@ $("form").onsubmit = async (e) => {
   if (!text || busy) return;
   if (!user) { $("login").classList.remove("hidden"); return; }
 
+  shedBurst();
+
   let conv = convs.find((c) => c.id === activeId);
   if (!conv) {
-    conv = { id: "c" + Date.now(), title: text.length > 38 ? text.slice(0, 38).trim() + "…" : text, messages: [], pinned: false, archived: false, projectId: viewFilter.startsWith("project:") ? viewFilter.slice(8) : null };
+    conv = {
+      id: "c" + Date.now(),
+      title: text.length > 38 ? text.slice(0, 38).trim() + "…" : text,
+      messages: [],
+      pinned: false,
+      archived: false,
+      updatedAt: Date.now(),
+      projectId: viewFilter.startsWith("project:") ? viewFilter.slice(8) : null
+    };
     convs.unshift(conv);
     activeId = conv.id;
+  } else {
+    conv.updatedAt = Date.now();
   }
   showThread();
   const uMsg = { role: "user", content: text };
   conv.messages.push(uMsg);
   addMsg("user", text, null, uMsg);
   inp.value = ""; autosize();
-  renderHist();
+  save(); renderHist();
   toBottom();
   await sendToModel(conv, text);
 };
@@ -1001,6 +1803,7 @@ async function sendToModel(conv, latestUserText, isRegen) {
     const aMsg = { role: "assistant", content: reply, meta };
     addMsg("assistant", reply, meta, aMsg);
     conv.messages.push(aMsg);
+    conv.updatedAt = Date.now();
   } catch (err) {
     think.stop();
     if (!isRegen) conv.messages.pop();
@@ -1014,14 +1817,87 @@ async function sendToModel(conv, latestUserText, isRegen) {
   }
 }
 
-/* ---------- Auth ---------- */
+/* ---------- Auth (Email/Password + Google) ---------- */
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+let isSignUp = false;
+const lerr = $("lerr");
+function setAuthMsg(msg, ok = false) {
+  lerr.textContent = msg || "";
+  lerr.classList.toggle("ok", ok);
+}
+function mapAuthError(err) {
+  const c = err && err.code;
+  if (c === "auth/invalid-email") return "Please enter a valid email address.";
+  if (c === "auth/user-not-found" || c === "auth/wrong-password" || c === "auth/invalid-credential") return "Incorrect email or password.";
+  if (c === "auth/email-already-in-use") return "An account with this email already exists. Try signing in.";
+  if (c === "auth/weak-password") return "Password should be at least 6 characters.";
+  if (c === "auth/too-many-requests") return "Too many attempts. Please wait a moment and try again.";
+  if (c === "auth/unauthorized-domain") return "This site's domain is not authorized in Firebase yet (Authentication → Settings → Authorized domains).";
+  if (c === "auth/operation-not-allowed") return "This sign-in method is not enabled yet in Firebase Authentication.";
+  return err.message || "Authentication failed.";
+}
+
+$("togglePass").onclick = () => {
+  const pass = $("authPass");
+  const show = pass.type === "password";
+  pass.type = show ? "text" : "password";
+  $("togglePass").setAttribute("aria-label", show ? "Hide password" : "Show password");
+  $("togglePass").title = show ? "Hide password" : "Show password";
+};
+
+$("toggleAuthMode").onclick = () => {
+  isSignUp = !isSignUp;
+  $("authSubmit").textContent = isSignUp ? "Create account" : "Sign in";
+  $("authSub").textContent = isSignUp ? "Create your Libra account." : "Sign in to start weighing decisions.";
+  $("toggleAuthMode").textContent = isSignUp ? "Already have an account? Sign in" : "Create an account";
+  $("authPass").setAttribute("autocomplete", isSignUp ? "new-password" : "current-password");
+  setAuthMsg("");
+};
+
+$("forgotPass").onclick = async () => {
+  const email = $("authEmail").value.trim();
+  if (!email) { setAuthMsg("Enter your email address above first."); $("authEmail").focus(); return; }
+  setAuthMsg("");
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setAuthMsg("Password reset link sent to " + email + ".", true);
+  } catch (err) {
+    setAuthMsg(mapAuthError(err));
+  }
+};
+
+$("authForm").onsubmit = async (e) => {
+  e.preventDefault();
+  setAuthMsg("");
+  const email = $("authEmail").value.trim();
+  const pass = $("authPass").value;
+  if (!email) { setAuthMsg("Please enter your email address."); $("authEmail").focus(); return; }
+  if (!pass) { setAuthMsg("Please enter your password."); $("authPass").focus(); return; }
+  if (isSignUp && pass.length < 6) { setAuthMsg("Password must be at least 6 characters."); $("authPass").focus(); return; }
+
+  $("authSubmit").disabled = true;
+  $("google").disabled = true;
+  try {
+    if (isSignUp) {
+      await createUserWithEmailAndPassword(auth, email, pass);
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+  } catch (err) {
+    setAuthMsg(mapAuthError(err));
+  } finally {
+    $("authSubmit").disabled = false;
+    $("google").disabled = false;
+  }
+};
 
 onAuthStateChanged(auth, (u) => {
   user = u;
   $("login").classList.toggle("hidden", !!u);
   if (u) {
+    setAuthMsg("");
     const name = u.displayName || u.email || "You";
     $("uname").textContent = name;
     $("av").textContent = name.charAt(0).toUpperCase();
@@ -1034,12 +1910,16 @@ onAuthStateChanged(auth, (u) => {
     let savedTheme = "violet";
     try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
     applyTheme(savedTheme);
+  } else {
+    convs = load();
+    renderHist();
   }
 });
 
 $("google").onclick = async () => {
-  $("lerr").textContent = "";
+  setAuthMsg("");
   const provider = new GoogleAuthProvider();
+  $("google").disabled = true;
   try {
     await signInWithPopup(auth, provider);
   } catch (err) {
@@ -1047,14 +1927,13 @@ $("google").onclick = async () => {
       try { await signInWithRedirect(auth, provider); return; } catch (e2) { err = e2; }
     }
     if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
-    $("lerr").textContent = err.code === "auth/unauthorized-domain"
-      ? "This site's domain is not authorized in Firebase yet (Authentication → Settings → Authorized domains)."
-      : err.code === "auth/operation-not-allowed"
-        ? "Google sign-in is not enabled yet (Firebase → Authentication → Sign-in method → Google)."
-        : (err.message || "Sign-in failed.");
+    setAuthMsg(mapAuthError(err));
+  } finally {
+    $("google").disabled = false;
   }
 };
-$("signout").onclick = () => signOut(auth).then(() => { convs = []; activeId = null; });
+
+$("signout").onclick = () => signOut(auth).then(() => { convs = []; activeId = null; renderHist(); });
 
 document.documentElement.style.setProperty("--tilt", "-6deg");
 renderHist();

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="libra-build" content="2026-12-27-1405">
 <title>Libra</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='11' fill='%230A0612'/%3E%3Cpath d='M24 9V38M14 38H34' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='15' r='3' fill='%23F5F3FF'/%3E%3Cpath d='M8 15H40' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M8 15L4 26M8 15L12 26M4 26C4 30 6 31 8 31C10 31 12 30 12 26Z' stroke='%238B5CF6' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M40 15L36 26M40 15L44 26M36 26C36 30 38 31 40 31C42 31 44 30 44 26Z' stroke='%23EC4899' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -56,6 +57,10 @@ body.cel .neb{background:radial-gradient(ellipse at 50% -8%,rgba(139,92,246,.34)
 .ic:hover{color:var(--tx);background:rgba(255,255,255,.08)}
 .ic.on{color:var(--a2)}
 :focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+
+/* Auto-update toast */
+#updToast{position:fixed;top:calc(68px + var(--sat));left:50%;transform:translateX(-50%) translateY(-10px);z-index:100;padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:500;color:#fff;background:rgba(21,16,31,.94);backdrop-filter:blur(16px);border:1px solid rgba(186,230,253,.45);box-shadow:0 8px 28px rgba(0,0,0,.55),0 0 18px rgba(139,92,246,.3);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
+#updToast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* scales */
 .scales{overflow:visible}
@@ -273,7 +278,6 @@ h1{margin:0;font:300 clamp(26px,6.5vw,52px)/1.14 Fraunces,Georgia,serif;letter-s
 .comp.dragover .box{border-color:#7DD3FC!important;box-shadow:0 0 0 2px rgba(125,211,252,.55),0 0 32px rgba(125,211,252,.35)!important}
 .cin{display:flex;flex-direction:column;gap:8px;max-width:min(960px,100%);margin:0 auto}
 
-/* Attachment preview strip (sits cleanly above the chat bar snow cap) */
 #attPreview{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding-left:58px}
 @media(max-width:480px){#attPreview{padding-left:0}}
 .att-chip{position:relative;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 8px;border-radius:13px;background:rgba(20,16,34,.84);backdrop-filter:blur(14px);border:1px solid rgba(216,240,255,.28);max-width:220px;font-size:12px}
@@ -287,7 +291,6 @@ h1{margin:0;font:300 clamp(26px,6.5vw,52px)/1.14 Fraunces,Georgia,serif;letter-s
 #attErr{font-size:12px;color:#fda4af;padding-left:58px;margin-top:-2px}
 @media(max-width:480px){#attErr{padding-left:4px}}
 
-/* Row holding the Plus (+) button outside the chat bar */
 .composer-row{display:flex;align-items:flex-end;gap:10px;width:100%}
 .att-wrap{position:relative;flex:none;margin-bottom:8px}
 .plus-btn{
@@ -447,7 +450,7 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
   aside{width:300px}
 }
 
-/* ---- Authentication Modal ---- */
+/* ---- Authentication Modal (hidden by default so refresh never flashes login) ---- */
 #login{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.84);backdrop-filter:blur(10px);overflow-y:auto}
 .card{width:100%;max-width:390px;padding:30px 26px;border-radius:26px;text-align:center}
 .card h2{margin:6px 0 4px;font:500 26px Fraunces,Georgia,serif}
@@ -536,6 +539,7 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="neb" aria-hidden="true"></div>
 <canvas id="snow" aria-hidden="true"></canvas>
+<div id="updToast" role="status" aria-live="polite">Updating Libra to the latest version…</div>
 
 <aside class="glass" aria-label="Sessions">
   <div class="sh">
@@ -694,7 +698,8 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
   <div class="note">✦ The scale is cosmic, not bent by reality. It weighs possibilities, not certainties. Test what matters against the real world.</div>
 </form>
 
-<div id="login">
+<!-- Starts hidden so page refreshes never flash the login screen for signed-in users -->
+<div id="login" class="hidden">
   <div class="card glass">
     <div id="loginScale" class="float glow" style="display:flex;justify-content:center"></div>
     <h2 class="gt">Welcome to Libra</h2>
@@ -770,6 +775,8 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
   onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
@@ -793,10 +800,24 @@ const MEMORY_URL = "https://libra-gs7j.onrender.com/api/memory";
 const MODEL_MAP = { "Omni": "Omini", "Omni+": "Omini+", "Omni Ultra": "Omini Ultra" };
 const WORDS = ["Weighing", "Scaling", "Checking", "Balancing", "Justifying"];
 const MAX_FILES = 4;
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const AUTH_HINT_KEY = "libra_auth_hint";
+const LAST_USER_KEY = "libra_last_user";
+const UPD_TS_KEY = "libra_upd_ts";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Immediate pre-auth visibility check (prevents login flash for signed-in users)
+function getCachedUser() {
+  try { return JSON.parse(localStorage.getItem(LAST_USER_KEY)) || null; } catch (_) { return null; }
+}
+const hasAuthHint = (() => {
+  try { return localStorage.getItem(AUTH_HINT_KEY) === "1"; } catch (_) { return false; }
+})();
+if (!hasAuthHint) {
+  $("login").classList.remove("hidden");
+}
 
 /* ---------- Rich Markdown + Table + KaTeX Renderer ---------- */
 function renderKatexExpr(expr, displayMode) {
@@ -1331,15 +1352,21 @@ if (typeof ResizeObserver !== "undefined") {
 }
 requestAnimationFrame(stepSnow);
 
-/* ---------- State ---------- */
-let user = null, convs = [], activeId = null, busy = false, mode = "Medium", webOn = false;
+/* ---------- State & Resume Persistence ---------- */
+let user = null, hydratedUid = null, convs = [], activeId = null, busy = false, mode = "Medium", webOn = false;
 let viewFilter = "all";
 let chatQuery = "";
 let memories = [], memoryMax = 60, memLoaded = false, memLoading = false, memError = "", memRefreshTimer = null;
-let pendingAtts = []; // [{ id, name, mimeType, size, isImage, data, previewUrl }]
+let pendingAtts = [];
+let pendingUpdate = false;
+let authResolved = false;
+let resolveAuthReady;
+const authReady = new Promise((r) => { resolveAuthReady = r; });
 
-const key = () => "libra_convs_v4_" + (user ? user.uid : "guest");
-const themeKey = () => "libra_theme_" + (user ? user.uid : "guest");
+const uidForStorage = () => (user ? user.uid : (hydratedUid || "guest"));
+const key = () => "libra_convs_v4_" + uidForStorage();
+const themeKey = () => "libra_theme_" + uidForStorage();
+const resumeKey = () => "libra_resume_" + uidForStorage();
 const load = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(key())) || [];
@@ -1351,6 +1378,85 @@ const load = () => {
 };
 const save = () => { try { localStorage.setItem(key(), JSON.stringify(convs.slice(0, 80))); } catch (_) {} };
 const toBottom = () => scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+
+const inp = $("inp");
+let saveResumeTimer = null;
+function saveResumeState() {
+  if (!user && !hydratedUid) return;
+  try {
+    localStorage.setItem(resumeKey(), JSON.stringify({
+      activeId,
+      scrollY: window.scrollY || 0,
+      draft: inp ? inp.value : "",
+      mode,
+      activeModel,
+      webOn,
+      viewFilter,
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+function scheduleSaveResume() {
+  clearTimeout(saveResumeTimer);
+  saveResumeTimer = setTimeout(saveResumeState, 180);
+}
+addEventListener("scroll", scheduleSaveResume, { passive: true });
+addEventListener("beforeunload", saveResumeState);
+addEventListener("pagehide", saveResumeState);
+
+function applyMode(m) {
+  const btn = document.querySelector(`#modes button[data-m="${m}"]`);
+  if (!btn) return;
+  document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === btn));
+  mode = btn.dataset.m;
+  $("cap").textContent = btn.dataset.c;
+  document.documentElement.style.setProperty("--tilt", btn.dataset.a + "deg");
+  document.body.classList.toggle("cel", mode === "Celestial");
+}
+
+function applyModel(modelName) {
+  const btn = document.querySelector(`#mpop button[data-model="${modelName}"]`);
+  if (!btn) return;
+  activeModel = modelName;
+  $("mlabel").textContent = activeModel;
+  mpop.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === btn));
+}
+
+function restoreResumeState() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(resumeKey())); } catch (_) {}
+  if (!st) { showHero(); renderHist(); return; }
+
+  if (st.mode) applyMode(st.mode);
+  if (st.activeModel) applyModel(st.activeModel);
+  if (typeof st.webOn === "boolean") {
+    webOn = st.webOn;
+    webBtn.classList.toggle("on", webOn);
+  }
+  if (typeof st.viewFilter === "string") {
+    viewFilter = st.viewFilter;
+    document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on"));
+    if (viewFilter === "archived") $("navArchived").classList.add("on");
+  }
+  if (typeof st.draft === "string" && st.draft) {
+    inp.value = st.draft;
+    autosize();
+  }
+  if (st.activeId && convs.some((c) => c.id === st.activeId)) {
+    activeId = st.activeId;
+    const c = convs.find((z) => z.id === activeId);
+    $("thread").innerHTML = "";
+    showThread();
+    c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
+    renderHist();
+    const targetY = Number(st.scrollY) || 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: targetY, behavior: "auto" })));
+  } else {
+    activeId = null;
+    showHero();
+    renderHist();
+  }
+}
 
 function fmtBytes(b) {
   if (b < 1024) return b + " B";
@@ -1386,11 +1492,6 @@ function applyTheme(t) {
   document.querySelectorAll(".sw").forEach((s) => s.classList.toggle("on", s.dataset.theme === valid));
   try { localStorage.setItem(themeKey(), valid); } catch (_) {}
 }
-(function initTheme() {
-  let saved = "violet";
-  try { saved = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
-  applyTheme(saved);
-})();
 document.querySelectorAll(".sw").forEach((s) => { s.onclick = () => applyTheme(s.dataset.theme); });
 const thmBtn = $("thmBtn"), thmPop = $("thmPop");
 thmBtn.onclick = (e) => { e.stopPropagation(); thmPop.classList.toggle("open"); };
@@ -1415,18 +1516,12 @@ addEventListener("resize", () => {
 
 /* ---------- Modes ---------- */
 document.querySelectorAll("#modes button").forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b));
-    mode = b.dataset.m;
-    $("cap").textContent = b.dataset.c;
-    document.documentElement.style.setProperty("--tilt", b.dataset.a + "deg");
-    document.body.classList.toggle("cel", mode === "Celestial");
-  };
+  b.onclick = () => { applyMode(b.dataset.m); saveResumeState(); };
 });
 
 /* ---------- Web search toggle ---------- */
 const webBtn = $("webBtn");
-webBtn.onclick = () => { webOn = !webOn; webBtn.classList.toggle("on", webOn); };
+webBtn.onclick = () => { webOn = !webOn; webBtn.classList.toggle("on", webOn); saveResumeState(); };
 
 /* ---------- Model picker ---------- */
 let activeModel = "Omni+";
@@ -1438,12 +1533,7 @@ function setPop(open) {
 }
 mbtn.onclick = (e) => { e.stopPropagation(); setPop(!mpop.classList.contains("open")); };
 mpop.querySelectorAll("button").forEach((o) => {
-  o.onclick = () => {
-    activeModel = o.dataset.model;
-    $("mlabel").textContent = activeModel;
-    mpop.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === o));
-    setPop(false);
-  };
+  o.onclick = () => { applyModel(o.dataset.model); setPop(false); saveResumeState(); };
 });
 document.addEventListener("click", (e) => { if (!$("mdl").contains(e.target)) setPop(false); });
 
@@ -1551,7 +1641,6 @@ $("fileImg").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; 
 $("fileDoc").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
 $("fileCam").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
 
-// Drag and drop onto composer
 const compEl = $("form");
 ["dragenter", "dragover"].forEach((ev) => compEl.addEventListener(ev, (e) => {
   e.preventDefault(); e.stopPropagation(); compEl.classList.add("dragover");
@@ -1561,12 +1650,9 @@ const compEl = $("form");
   if (ev === "drop" || !compEl.contains(e.relatedTarget)) compEl.classList.remove("dragover");
 }));
 compEl.addEventListener("drop", (e) => {
-  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-    addFiles(e.dataTransfer.files);
-  }
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
 });
 
-// Paste screenshot directly into chat bar
 $("inp").addEventListener("paste", (e) => {
   const items = e.clipboardData && e.clipboardData.items;
   if (!items) return;
@@ -1670,6 +1756,7 @@ function renderKnowledgeModal(statusMsg = "", statusOk = false) {
       </div>`).join("");
   }
 
+  const displayName = user ? (user.displayName || user.email || "Guest") : ((getCachedUser() && getCachedUser().name) || "Guest");
   $("kbody").innerHTML = `
     <div class="kgrp">
       <h4><span>Saved memory</span><span>${count} / ${memoryMax}</span></h4>
@@ -1691,11 +1778,12 @@ function renderKnowledgeModal(statusMsg = "", statusOk = false) {
     </div>
     <div class="kgrp" style="margin-bottom:0">
       <h4>Signed in as</h4>
-      <span class="kchip">${esc(user ? (user.displayName || user.email || "Guest") : "Guest")}</span>
+      <span class="kchip">${esc(displayName)}</span>
     </div>`;
 
   $("memAddForm").onsubmit = async (e) => {
     e.preventDefault();
+    if (!authResolved) await authReady;
     if (!user) { $("login").classList.remove("hidden"); return; }
     const val = $("memInput").value.trim();
     if (!val) { setMemStatus("Type a fact for Libra to remember."); $("memInput").focus(); return; }
@@ -1816,7 +1904,7 @@ $("mktAsk").onclick = () => {
 };
 
 /* ---------- Projects panel ---------- */
-function projKey() { return "libra_projects_" + (user ? user.uid : "guest"); }
+function projKey() { return "libra_projects_" + uidForStorage(); }
 function loadProjects() { try { return JSON.parse(localStorage.getItem(projKey())) || []; } catch (_) { return []; } }
 function saveProjects(p) { try { localStorage.setItem(projKey(), JSON.stringify(p)); } catch (_) {} }
 let projects = [];
@@ -1835,6 +1923,7 @@ function renderProjects() {
       $("projects").classList.add("hidden");
       showThread(); $("thread").innerHTML = "";
       renderHist();
+      saveResumeState();
       if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
     };
     $("projList").appendChild(row);
@@ -1855,6 +1944,7 @@ $("newProjBtn").onclick = () => {
 /* ---------- Web nav shortcut ---------- */
 $("navWeb").onclick = () => {
   webOn = true; webBtn.classList.add("on");
+  saveResumeState();
   if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
   $("inp").focus();
 };
@@ -1865,6 +1955,7 @@ $("navArchived").onclick = () => {
   document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on"));
   if (viewFilter === "archived") $("navArchived").classList.add("on");
   renderHist();
+  saveResumeState();
 };
 
 /* ---------- Chat search ---------- */
@@ -2052,6 +2143,7 @@ function editAndResubmit(msgObj, newText) {
   conv.updatedAt = Date.now();
   addMsg("user", newText, null, uMsg);
   renderHist();
+  saveResumeState();
   sendToModel(conv, newText, false, []);
 }
 
@@ -2094,7 +2186,9 @@ function setGreeting() {
     : h < 21 ? ["Good evening"]
     : ["Good night", "Quiet night"];
   const g = set[h % set.length];
-  const first = user ? (user.displayName || user.email || "").split(/[ @.]/)[0] : "";
+  const cached = getCachedUser();
+  const nameSrc = user ? (user.displayName || user.email || "") : (cached ? cached.name || "" : "");
+  const first = nameSrc.split(/[ @.]/)[0];
   $("greet").textContent = first ? g + ", " + first + "." : g + ".";
 }
 setInterval(() => { if (!$("hero").classList.contains("hidden")) setGreeting(); }, 300000);
@@ -2171,6 +2265,7 @@ function openConv(id) {
   showThread();
   c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
   renderHist();
+  saveResumeState();
   if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
   toBottom();
 }
@@ -2180,14 +2275,14 @@ function newBalance() {
   document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on"));
   showHero();
   renderHist();
-  $("inp").value = ""; autosize();
+  inp.value = ""; autosize();
   pendingAtts = []; renderAttPreview();
+  saveResumeState();
   if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
 }
 $("newb").onclick = newBalance;
 
-/* ---------- Composer (scrollbar-free autosize) ---------- */
-const inp = $("inp");
+/* ---------- Composer (scrollbar-free autosize + draft persistence) ---------- */
 function autosize() {
   inp.style.height = "auto";
   const max = 168;
@@ -2195,7 +2290,7 @@ function autosize() {
   inp.style.height = Math.min(sh, max) + "px";
   inp.style.overflowY = sh > max ? "auto" : "hidden";
 }
-inp.addEventListener("input", autosize);
+inp.addEventListener("input", () => { autosize(); scheduleSaveResume(); });
 inp.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
 });
@@ -2210,6 +2305,8 @@ $("form").onsubmit = async (e) => {
   const rawText = inp.value.trim();
   const liveAtts = pendingAtts.slice();
   if (!rawText && !liveAtts.length) return;
+
+  if (!authResolved && hasAuthHint) await authReady;
   if (!user) { $("login").classList.remove("hidden"); return; }
 
   const text = rawText || (liveAtts.length === 1 ? `Analyze this attached file: ${liveAtts[0].name}` : "Analyze the attached files.");
@@ -2244,7 +2341,7 @@ $("form").onsubmit = async (e) => {
 
   inp.value = ""; autosize();
   pendingAtts = []; renderAttPreview();
-  save(); renderHist();
+  save(); renderHist(); saveResumeState();
   toBottom();
   await sendToModel(conv, text, false, liveAtts);
 };
@@ -2286,7 +2383,11 @@ async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
       throw new Error(data.error || "Server error (" + res.status + ")");
     }
     const reply = data.reply || "No response generated.";
-    const meta = (hasAtts ? "Omni · Vision/Docs" : modelUi) + " · " + mode + (webOn ? " · Web" : "");
+    const usedGemini = data.usedModel ? data.usedModel.includes("gemini") : (hasAtts && modelUi === "Omni");
+    const labelBase = hasAtts
+      ? (usedGemini ? "Omni · Vision/Docs" : `${modelUi} · No Vision`)
+      : modelUi;
+    const meta = labelBase + " · " + mode + (webOn ? " · Web" : "");
     think.stop();
     const aMsg = { role: "assistant", content: reply, meta };
     addMsg("assistant", reply, meta, aMsg);
@@ -2302,15 +2403,95 @@ async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
       ? "The server took too long to answer. Please try again."
       : (err.message === "Failed to fetch" ? "Could not reach the Libra server. Check your connection and try again." : err.message));
   } finally {
-    save(); renderHist();
+    save(); renderHist(); saveResumeState();
     busy = false; $("send").disabled = false;
     toBottom();
+    if (pendingUpdate) triggerAutoReload();
   }
 }
 
-/* ---------- Auth (Email/Password + Google) ---------- */
+/* ---------- Auto-Update Detector (refreshes cleanly & resumes exact spot) ---------- */
+function hashText(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16) + "_" + str.length;
+}
+
+let baselineHash = null;
+let lastCheckAt = 0;
+
+function triggerAutoReload() {
+  const lastTs = Number(sessionStorage.getItem(UPD_TS_KEY) || 0);
+  if (Date.now() - lastTs < 15000) return; // loop guard
+  sessionStorage.setItem(UPD_TS_KEY, String(Date.now()));
+  saveResumeState();
+  $("updToast").classList.add("show");
+  setTimeout(() => window.location.reload(), 650);
+}
+
+async function checkForUpdate() {
+  if (location.protocol !== "http:" && location.protocol !== "https:") return;
+  if (Date.now() - lastCheckAt < 15000) return;
+  lastCheckAt = Date.now();
+  try {
+    const res = await fetch(location.pathname + "?__libra_chk=" + Date.now(), {
+      cache: "no-store",
+      headers: { "Cache-Control": "no-cache" }
+    });
+    if (!res.ok) return;
+    const html = await res.text();
+    if (!html || !html.includes("<title>Libra</title>")) return;
+    const currentHash = hashText(html);
+    if (!baselineHash) {
+      baselineHash = currentHash;
+      return;
+    }
+    if (currentHash !== baselineHash) {
+      if (busy) {
+        pendingUpdate = true;
+      } else {
+        triggerAutoReload();
+      }
+    }
+  } catch (_) {}
+}
+
+setTimeout(checkForUpdate, 1500);
+setInterval(checkForUpdate, 45000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkForUpdate();
+});
+addEventListener("focus", () => checkForUpdate());
+
+/* ---------- Instant Hydration from Cached User (prevents blank screen on refresh) ---------- */
+function hydrateForUid(uid, displayName) {
+  hydratedUid = uid;
+  const name = displayName || "You";
+  $("uname").textContent = name;
+  $("av").textContent = name.charAt(0).toUpperCase();
+  convs = load();
+  projects = loadProjects();
+  let savedTheme = "violet";
+  try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
+  applyTheme(savedTheme);
+  renderProjects();
+  restoreResumeState();
+}
+
+if (hasAuthHint) {
+  const cached = getCachedUser();
+  if (cached && cached.uid) {
+    hydrateForUid(cached.uid, cached.name);
+  }
+}
+
+/* ---------- Auth (Email/Password + Google, Persistent Local Session) ---------- */
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 let isSignUp = false;
 const lerr = $("lerr");
@@ -2386,28 +2567,38 @@ $("authForm").onsubmit = async (e) => {
 
 onAuthStateChanged(auth, (u) => {
   user = u;
-  $("login").classList.toggle("hidden", !!u);
+  authResolved = true;
+  resolveAuthReady(u);
+
   if (u) {
-    setAuthMsg("");
     const name = u.displayName || u.email || "You";
-    $("uname").textContent = name;
-    $("av").textContent = name.charAt(0).toUpperCase();
-    convs = load();
-    projects = loadProjects();
-    memories = []; memLoaded = false; memError = "";
-    activeId = null;
-    showHero();
-    renderHist();
-    renderProjects();
+    try {
+      localStorage.setItem(AUTH_HINT_KEY, "1");
+      localStorage.setItem(LAST_USER_KEY, JSON.stringify({ uid: u.uid, name }));
+    } catch (_) {}
+    $("login").classList.add("hidden");
+    setAuthMsg("");
+
+    if (hydratedUid !== u.uid) {
+      memories = []; memLoaded = false; memError = "";
+      hydrateForUid(u.uid, name);
+    } else {
+      $("uname").textContent = name;
+      $("av").textContent = name.charAt(0).toUpperCase();
+    }
     fetchMemories(true);
-    let savedTheme = "violet";
-    try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
-    applyTheme(savedTheme);
   } else {
+    try {
+      localStorage.removeItem(AUTH_HINT_KEY);
+      localStorage.removeItem(LAST_USER_KEY);
+    } catch (_) {}
+    hydratedUid = null;
     memories = []; memLoaded = false; memError = "";
     clearTimeout(memRefreshTimer);
-    convs = load();
+    convs = [];
+    activeId = null;
     renderHist();
+    $("login").classList.remove("hidden");
   }
 });
 
@@ -2428,17 +2619,29 @@ $("google").onclick = async () => {
   }
 };
 
-$("signout").onclick = () => signOut(auth).then(() => {
-  convs = []; activeId = null; memories = []; memLoaded = false; memError = "";
-  pendingAtts = []; renderAttPreview();
-  clearTimeout(memRefreshTimer);
-  renderHist();
-});
+$("signout").onclick = () => {
+  try {
+    localStorage.removeItem(AUTH_HINT_KEY);
+    localStorage.removeItem(LAST_USER_KEY);
+    localStorage.removeItem(resumeKey());
+  } catch (_) {}
+  signOut(auth).then(() => {
+    hydratedUid = null;
+    convs = []; activeId = null; memories = []; memLoaded = false; memError = "";
+    pendingAtts = []; renderAttPreview();
+    clearTimeout(memRefreshTimer);
+    renderHist();
+  });
+};
 
-document.documentElement.style.setProperty("--tilt", "-6deg");
-renderHist();
-setGreeting();
+if (!hasAuthHint) {
+  let savedTheme = "violet";
+  try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
+  applyTheme(savedTheme);
+  document.documentElement.style.setProperty("--tilt", "-6deg");
+  renderHist();
+  setGreeting();
+}
 </script>
 </body>
 </html>
-

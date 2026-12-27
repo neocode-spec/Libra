@@ -11,6 +11,7 @@ import ast
 import json
 import math
 import operator
+import threading
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -25,6 +26,9 @@ app = Flask(__name__)
 CORS(app)  # tighten to your frontend origin once it's live
 
 DAILY_MESSAGE_LIMIT = 15
+MAX_MEMORIES_PER_USER = 60
+MAX_NEW_MEMORIES_PER_TURN = 3
+MAX_FACT_LENGTH = 220
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
 
@@ -55,6 +59,16 @@ Formatting:
 - Inside LaTeX write a dollar sign as \\$ and naira as \\text{₦}.
 - In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ in LaTeX dollar signs."""
 
+MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet so an advisory AI can remember them in future chats.
+
+Rules:
+- Return ONLY a valid JSON array of concise third-person fact strings (e.g. ["User is building Libra, an AI advisory app", "User's primary currency is Nigerian Naira (₦)"]).
+- Extract ONLY facts the user clearly revealed about themselves: name/role, location, currency, businesses/projects/ventures, stated revenue/capital/budgets, goals, risk tolerance, tools/stack, constraints, or concrete decisions.
+- DO NOT save greetings, generic facts, AI advice, temporary chit-chat, or hypothetical examples unless clearly the user's own idea/plan.
+- NEVER save passwords, PINs, API keys, tokens, card numbers, BVNs, or sensitive secrets.
+- DO NOT repeat or paraphrase any fact already in EXISTING FACTS.
+- Max 3 facts, each under 160 characters. If nothing new is worth remembering, return []."""
+
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
 GEMINI_MODEL = "gemini-helium"
@@ -69,6 +83,16 @@ MODE_TO_EFFORT = {
 
 CITATION_MARKER_RE = re.compile(r"【[^】]*】")
 MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")  # keeps list and code indentation
+JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
+SENSITIVE_FACT_RE = re.compile(
+    r"(?:password|passwd|pin\s*:|cvv|bvn|api[_\s-]?key|secret[_\s-]?key|bearer\s+|sk-[a-z0-9]{10,}|aiza[a-z0-9_-]{10,})",
+    re.IGNORECASE,
+)
+STOPWORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "for",
+    "of", "and", "or", "with", "that", "this", "user", "users", "their", "they",
+    "has", "have", "from", "uses", "using", "about",
+}
 
 
 def _init_firebase():
@@ -98,6 +122,144 @@ def get_supabase():
     if not url or not key:
         raise RuntimeError("SUPABASE_URL or SUPABASE_KEY missing in Render Environment Variables.")
     return create_client(url, key)
+
+
+def _verify_user():
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return None, (jsonify({"error": "Missing Firebase ID token."}), 401)
+    try:
+        decoded = firebase_auth.verify_id_token(header[7:].strip())
+        return decoded["uid"], None
+    except Exception as e:
+        return None, (jsonify({"error": f"Invalid or expired Firebase ID token: {e}"}), 401)
+
+
+# ---------- Persistent Supabase Memory Helpers ----------
+def _normalize_tokens(text):
+    words = re.findall(r"[a-z0-9₦$]+", (text or "").lower())
+    return {w for w in words if w not in STOPWORDS and len(w) > 1}
+
+
+def _is_duplicate_fact(candidate, existing_facts):
+    cand_low = re.sub(r"\s+", " ", candidate.strip().lower()).rstrip(".")
+    if not cand_low:
+        return True
+    cand_tokens = _normalize_tokens(cand_low)
+    for ex in existing_facts:
+        ex_low = re.sub(r"\s+", " ", (ex or "").strip().lower()).rstrip(".")
+        if cand_low == ex_low or cand_low in ex_low or ex_low in cand_low:
+            return True
+        ex_tokens = _normalize_tokens(ex_low)
+        if cand_tokens and ex_tokens:
+            overlap = len(cand_tokens & ex_tokens) / max(1, len(cand_tokens | ex_tokens))
+            if overlap >= 0.72:
+                return True
+    return False
+
+
+def _sanitize_fact(raw_fact):
+    if not isinstance(raw_fact, str):
+        return None
+    fact = re.sub(r"\s+", " ", raw_fact).strip().strip("-•*\"'")
+    if len(fact) < 6 or len(fact) > MAX_FACT_LENGTH:
+        return None
+    if SENSITIVE_FACT_RE.search(fact):
+        return None
+    return fact
+
+
+def _parse_fact_array(text):
+    if not text:
+        return []
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE)
+    match = JSON_ARRAY_RE.search(cleaned)
+    if not match:
+        return []
+    try:
+        parsed = json.loads(match.group(0))
+        return parsed if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gemini_key):
+    existing_block = "\n".join(f"- {f}" for f in existing_facts[-40:]) if existing_facts else "(none yet)"
+    user_payload = (
+        f"EXISTING FACTS:\n{existing_block}\n\n"
+        f"LATEST USER MESSAGE:\n{user_text[:1800]}\n\n"
+        f"LATEST ASSISTANT REPLY (context only):\n{assistant_reply[:1000]}"
+    )
+
+    if groq_key:
+        try:
+            resp = requests.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {groq_key}"},
+                json={
+                    "model": GROQ_MODEL,
+                    "messages": [
+                        {"role": "system", "content": MEMORY_EXTRACT_PROMPT},
+                        {"role": "user", "content": user_payload},
+                    ],
+                    "reasoning_effort": "low",
+                    "max_completion_tokens": 1500,
+                },
+                timeout=18,
+            )
+            if resp.ok:
+                content = resp.json()["choices"][0]["message"].get("content") or ""
+                return _parse_fact_array(content)
+        except Exception as e:
+            app.logger.warning("Groq memory extraction skipped: %s", e)
+
+    if gemini_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": gemini_key},
+                json={
+                    "system_instruction": {"parts": [{"text": MEMORY_EXTRACT_PROMPT}]},
+                    "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
+                },
+                timeout=18,
+            )
+            if resp.ok:
+                parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                content = "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
+                return _parse_fact_array(content)
+        except Exception as e:
+            app.logger.warning("Gemini memory extraction skipped: %s", e)
+
+    return []
+
+
+def _background_save_memories(uid, user_text, assistant_reply, existing_facts, groq_key, gemini_key):
+    try:
+        if len(existing_facts) >= MAX_MEMORIES_PER_USER:
+            return
+        candidates = _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gemini_key)
+        if not candidates:
+            return
+
+        seen = list(existing_facts)
+        remaining = MAX_MEMORIES_PER_USER - len(seen)
+        to_insert = []
+        for raw_fact in candidates:
+            fact = _sanitize_fact(raw_fact)
+            if not fact or _is_duplicate_fact(fact, seen):
+                continue
+            to_insert.append({"username": uid, "fact": fact})
+            seen.append(fact)
+            if len(to_insert) >= min(MAX_NEW_MEMORIES_PER_TURN, remaining):
+                break
+
+        if to_insert:
+            supabase = get_supabase()
+            supabase.table("vantux_memory").insert(to_insert).execute()
+    except Exception as e:
+        app.logger.warning("Background memory save failed: %s", e)
 
 
 # ---------- Safe Local Python AST Calculator (Tier 3 Backup) ----------
@@ -255,6 +417,7 @@ LOCAL_CALC_TOOL = {
 }
 
 
+# ---------- Routes ----------
 @app.route("/")
 def index():
     return send_from_directory(os.path.dirname(os.path.abspath(__file__)), "index.html")
@@ -265,15 +428,73 @@ def healthz():
     return jsonify({"status": "ok", "time": datetime.now(timezone.utc).isoformat()})
 
 
+@app.route("/api/memory", methods=["GET"])
+def list_memories():
+    uid, err = _verify_user()
+    if err:
+        return err
+    supabase = get_supabase()
+    try:
+        rows = (supabase.table("vantux_memory").select("id, fact, created_at")
+                .eq("username", uid).order("created_at", desc=False).execute()).data or []
+    except Exception:
+        rows = (supabase.table("vantux_memory").select("fact, created_at")
+                .eq("username", uid).order("created_at", desc=False).execute()).data or []
+    return jsonify({
+        "memories": rows,
+        "count": len(rows),
+        "max": MAX_MEMORIES_PER_USER,
+    })
+
+
+@app.route("/api/memory", methods=["POST"])
+def add_memory():
+    uid, err = _verify_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    fact = _sanitize_fact(body.get("fact", ""))
+    if not fact:
+        return jsonify({"error": "Please enter a valid fact (6–220 characters, no passwords or API keys)."}), 400
+
+    supabase = get_supabase()
+    existing_rows = (supabase.table("vantux_memory").select("fact")
+                     .eq("username", uid).execute()).data or []
+    existing_facts = [r["fact"] for r in existing_rows]
+    if len(existing_facts) >= MAX_MEMORIES_PER_USER:
+        return jsonify({"error": f"Memory limit reached ({MAX_MEMORIES_PER_USER} facts). Delete one to add another."}), 400
+    if _is_duplicate_fact(fact, existing_facts):
+        return jsonify({"error": "Libra already remembers something very similar."}), 409
+
+    inserted = supabase.table("vantux_memory").insert({"username": uid, "fact": fact}).execute()
+    return jsonify({"memory": (inserted.data or [{"fact": fact}])[0]}), 201
+
+
+@app.route("/api/memory/<mem_id>", methods=["DELETE"])
+def delete_memory(mem_id):
+    uid, err = _verify_user()
+    if err:
+        return err
+    supabase = get_supabase()
+    supabase.table("vantux_memory").delete().eq("username", uid).eq("id", mem_id).execute()
+    return jsonify({"deleted": True, "id": mem_id})
+
+
+@app.route("/api/memory", methods=["DELETE"])
+def clear_memories():
+    uid, err = _verify_user()
+    if err:
+        return err
+    supabase = get_supabase()
+    supabase.table("vantux_memory").delete().eq("username", uid).execute()
+    return jsonify({"cleared": True})
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    header = request.headers.get("Authorization", "")
-    if not header.startswith("Bearer "):
-        return jsonify({"error": "Missing Firebase ID token."}), 401
-    try:
-        uid = firebase_auth.verify_id_token(header[7:].strip())["uid"]
-    except Exception as e:
-        return jsonify({"error": f"Invalid or expired Firebase ID token: {e}"}), 401
+    uid, err = _verify_user()
+    if err:
+        return err
 
     supabase = get_supabase()
     body = request.get_json(silent=True) or {}
@@ -287,29 +508,42 @@ def chat():
         return jsonify({"error": f"You've reached your {DAILY_MESSAGE_LIMIT} messages for today.",
                         "code": "daily_limit"}), 429
 
-    memories = (supabase.table("vantux_memory").select("fact")
-                .eq("username", uid).order("created_at", desc=False).execute()).data or []
+    memories_rows = (supabase.table("vantux_memory").select("fact")
+                     .eq("username", uid).order("created_at", desc=False).execute()).data or []
+    existing_facts = [m["fact"] for m in memories_rows if m.get("fact")]
+
     prompt = SYSTEM_PROMPT
-    if memories:
-        prompt += "\n\nKnown context about this user (use only when relevant):\n"
-        prompt += "\n".join(f"- {m['fact']}" for m in memories)
+    if existing_facts:
+        prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
+        prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
+
+    groq_key = os.environ.get("GROQ_API_KEY")
+    gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
 
     try:
         if body.get("modelName") == "Omini":
-            key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
-            if not key:
+            if not gemini_key:
                 return jsonify({"error": "GEMINI_API_KEY missing in Render Environment Variables."}), 500
-            reply = call_gemini(key, prompt, messages)
+            reply = call_gemini(gemini_key, prompt, messages)
         else:
-            key = os.environ.get("GROQ_API_KEY")
-            if not key:
+            if not groq_key:
                 return jsonify({"error": "GROQ_API_KEY missing in Render Environment Variables."}), 500
-            reply = call_groq(key, prompt, messages, effort=effort)
+            reply = call_groq(groq_key, prompt, messages, effort=effort)
     except UpstreamError as e:
         return jsonify({"error": e.message}), e.status_code
 
     reply = MULTI_SPACE_RE.sub(" ", CITATION_MARKER_RE.sub("", reply))
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
+
+    # Auto-extract & save durable facts in the background (zero latency impact on reply)
+    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    if len(last_user_msg.strip()) >= 12 and len(existing_facts) < MAX_MEMORIES_PER_USER:
+        threading.Thread(
+            target=_background_save_memories,
+            args=(uid, last_user_msg, reply, existing_facts, groq_key, gemini_key),
+            daemon=True,
+        ).start()
+
     return jsonify({"reply": reply})
 
 
@@ -329,14 +563,11 @@ def call_gemini(key, prompt, messages):
         return requests.post(url, json=payload, headers=headers, timeout=90)
 
     note = ""
-    # Tier 1: live Google Search + built-in Python Code Execution
     resp = _post([{"google_search": {}}, {"code_execution": {}}])
     if resp.status_code in (400, 413, 429):
-        # Tier 2: keep exact Code Execution even if search hits a limit or conflict
         note = "\n\n*(Live search was temporarily unavailable, so check any current figures.)*"
         resp = _post([{"code_execution": {}}])
     if resp.status_code in (400, 413, 429):
-        # Tier 3: plain fallback
         note = "\n\n*(Live search and Python verification were temporarily unavailable — double-check figures.)*"
         resp = _post(None)
 
@@ -413,22 +644,15 @@ def call_groq(key, prompt, messages, effort="medium"):
         return requests.post(GROQ_URL, headers=headers, json=payload, timeout=90)
 
     note = ""
-    # Tier 1: built-in Browser Search + built-in Python Code Interpreter
     resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}])
-
-    # Tier 2: if search hits a limit or conflict, keep built-in Python Code Interpreter
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Live search hit its limit, so check any current figures.)*"
         resp = _post([{"type": "code_interpreter"}])
-
-    # Tier 3: if built-in sandbox fails, fall back to our safe local Python AST calculator
     if resp.status_code in (400, 413, 429):
         local_reply, local_resp = _run_groq_local_calc(headers, base_messages, effort)
         if local_reply is not None:
             return local_reply + note
         resp = local_resp
-
-    # Tier 4: last-resort plain response
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Live search and Python verification hit their limit — double-check any figures.)*"
         resp = _post(None)

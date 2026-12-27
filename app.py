@@ -59,7 +59,7 @@ Constitutional principles:
 
 GROQ_MODELS = {
     "Omini+": "openai/gpt-oss-120b",
-    "Omini Ultra": "groq/compound",
+    "Omini Ultra": "openai/gpt-oss-120b",
 }
 FALLBACK_MODEL = "openai/gpt-oss-120b"
 
@@ -163,6 +163,7 @@ def chat():
         return jsonify({
             "error": f"You've reached your {DAILY_MESSAGE_LIMIT} messages for today — "
                      f"Libra needs to share capacity with other users right now.",
+            "code": "daily_limit",
         }), 429
 
     # 2. Load user memories
@@ -264,7 +265,7 @@ def _call_gemini(gemini_key: str, system_prompt: str, messages: list) -> str:
 
 
 def _call_groq(groq_key: str, system_prompt: str, messages: list, model_name: str) -> str:
-    selected_model = GROQ_MODELS.get(model_name, "groq/compound")
+    selected_model = GROQ_MODELS.get(model_name, FALLBACK_MODEL)
     groq_messages = [{"role": "system", "content": system_prompt}] + [
         {
             "role": "user" if m.get("role") == "user" else "assistant",
@@ -273,9 +274,9 @@ def _call_groq(groq_key: str, system_prompt: str, messages: list, model_name: st
         for m in messages
     ]
 
-    def build_payload(model):
+    def build_payload(model, search=True):
         payload = {"model": model, "messages": groq_messages}
-        if model == "openai/gpt-oss-120b":
+        if search and model == "openai/gpt-oss-120b":
             payload["tools"] = [{"type": "browser_search"}]
             payload["tool_choice"] = "auto"
         return payload
@@ -289,8 +290,9 @@ def _call_groq(groq_key: str, system_prompt: str, messages: list, model_name: st
     resp = requests.post(GROQ_URL, headers=headers, json=build_payload(selected_model), timeout=60)
 
     if resp.status_code in (429, 413):
+        # Retry without search, so the note added below is true
         search_limited = True
-        resp = requests.post(GROQ_URL, headers=headers, json=build_payload(FALLBACK_MODEL), timeout=60)
+        resp = requests.post(GROQ_URL, headers=headers, json=build_payload(FALLBACK_MODEL, search=False), timeout=60)
 
     result = resp.json()
     if not resp.ok:

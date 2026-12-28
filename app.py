@@ -5,6 +5,7 @@ Environment variables (set in Render, never in code):
   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY,
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
 Optional:
+  TAVILY_API_KEY (enables live Tavily search for Omni Ultra & Web toggle)
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
   GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
   GEMINI_MAX_TOKENS (default 16384)
@@ -38,8 +39,6 @@ MAX_FACT_LENGTH = 220
 MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
-# Free-tier Groq counts input + max_completion_tokens toward its 8,000 TPM cap.
-# Raise GROQ_MAX_TOKENS to 12288 or 16384 in Render if you move to a paid Groq tier.
 GROQ_MAX_TOKENS = max(1024, int(os.environ.get("GROQ_MAX_TOKENS", "4096")))
 GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
 
@@ -69,7 +68,7 @@ Math & Financial Accuracy (MANDATORY):
 
 Principles:
 - Never fabricate statistics, sources or events. If uncertain, say so.
-- Use live search for anything time-sensitive, including prices and exchange rates, and give the date of any rate you use.
+- Use live search or supplied web results for anything time-sensitive, including prices and exchange rates, and give the date of any rate you use.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, and pair criticism with a way forward.
 - Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
@@ -78,7 +77,7 @@ Formatting:
 - Use Markdown tables for comparisons and tabular data. Use <br> to separate multiple bullet points inside a single table cell.
 - Write multi-step calculations in LaTeX between $$ and $$, step by step, matching the exact verified numbers from your tool output.
 - Inside LaTeX write a dollar sign as \\$ and naira as \\text{₦}.
-- In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ in LaTeX dollar signs."""
+- In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ or $50,000$ in LaTeX dollar signs."""
 
 MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet (including facts revealed inside attached documents/images) so an advisory AI can remember them in future chats.
 
@@ -91,6 +90,7 @@ Rules:
 - Max 3 facts, each under 160 characters. If nothing new is worth remembering, return []."""
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+TAVILY_URL = "https://api.tavily.com/search"
 GROQ_MODEL = "openai/gpt-oss-120b"
 GEMINI_MODEL = "gemini-helium"
 
@@ -239,6 +239,17 @@ def _clean_reply(reply, user_text=""):
     return MULTI_SPACE_RE.sub(" ", text).strip()
 
 
+def _normalize_tier(raw_name):
+    low = str(raw_name or "").strip().lower()
+    if "ultra" in low:
+        return "Omni Ultra"
+    if "omni+" in low or "omini+" in low:
+        return "Omni+"
+    if "omni" in low or "omini" in low:
+        return "Omni"
+    return "Omni+"
+
+
 def _sanitize_messages(raw_messages):
     if not isinstance(raw_messages, list):
         return []
@@ -280,9 +291,53 @@ def _stitch_continuation(existing, addition):
     return existing + addition
 
 
+# ---------- Tavily Live Web Search ----------
+def search_tavily(query, tavily_key, advanced=False, max_results=6):
+    q = (query or "").strip()[:380]
+    if not tavily_key or not q:
+        return "", []
+    try:
+        resp = requests.post(
+            TAVILY_URL,
+            headers={"Authorization": f"Bearer {tavily_key}", "Content-Type": "application/json"},
+            json={
+                "query": q,
+                "search_depth": "advanced" if advanced else "basic",
+                "max_results": max_results,
+                "include_answer": True,
+            },
+            timeout=14,
+        )
+        if not resp.ok:
+            app.logger.warning("Tavily search failed (%s)", resp.status_code)
+            return "", []
+        data = _safe_json(resp)
+        results = data.get("results") or []
+        if not results and not data.get("answer"):
+            return "", []
+
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        lines = [f"LIVE TAVILY WEB RESULTS (retrieved {today}):"]
+        if data.get("answer"):
+            lines.append(f"Summary: {str(data['answer']).strip()[:600]}")
+        sources = []
+        for idx, r in enumerate(results[:max_results], start=1):
+            if not isinstance(r, dict):
+                continue
+            title = str(r.get("title") or "Source").strip()[:140]
+            url = str(r.get("url") or "").strip()
+            snippet = re.sub(r"\s+", " ", str(r.get("content") or "")).strip()[:420]
+            lines.append(f"[{idx}] {title} ({url})\n{snippet}")
+            if url:
+                sources.append({"title": title, "url": url})
+        return "\n".join(lines), sources
+    except Exception as e:
+        app.logger.warning("Tavily search skipped: %s", e)
+        return "", []
+
+
 # ---------- Attachment Validation & Gemini Part Builder ----------
 def _prepare_attachments(raw_atts):
-    """Validate and convert uploaded files into Gemini parts (inline_data or text)."""
     if not raw_atts:
         return [], []
     if not isinstance(raw_atts, list):
@@ -731,6 +786,7 @@ def healthz():
         "status": "ok",
         "vision": True,
         "memory": True,
+        "tavily": bool(os.environ.get("TAVILY_API_KEY")),
         "gemini_model": GEMINI_MODEL,
         "groq_model": GROQ_MODEL,
         "groq_max_tokens": GROQ_MAX_TOKENS,
@@ -846,6 +902,8 @@ def chat():
     body = request.get_json(silent=True) or {}
     messages = _sanitize_messages(body.get("messages") or [])
     effort = MODE_TO_EFFORT.get(body.get("mode", "Medium"), "medium")
+    tier = _normalize_tier(body.get("modelName"))
+    web_requested = bool(body.get("web"))
 
     try:
         att_parts, att_names = _prepare_attachments(body.get("attachments"))
@@ -890,27 +948,90 @@ def chat():
         prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
         prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
 
+    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
+    tavily_key = os.environ.get("TAVILY_API_KEY")
 
-    use_gemini = bool(att_parts) or body.get("modelName") in ("Omni", "Omini")
-    used_model = GEMINI_MODEL if use_gemini else GROQ_MODEL
+    # Step 1: Tavily live web search for Omni Ultra (always) or when Web toggle is enabled
+    tavily_block, tavily_sources = "", []
+    if tavily_key and last_user_msg and (tier == "Omni Ultra" or web_requested):
+        tavily_block, tavily_sources = search_tavily(
+            last_user_msg,
+            tavily_key,
+            advanced=(tier == "Omni Ultra"),
+            max_results=6,
+        )
+        if tavily_block:
+            prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these web facts."
+
+    used_model = GROQ_MODEL
 
     try:
-        if use_gemini:
+        # Tier 3: Omni Ultra = Tavily + Groq GPT-120b independent pass -> Gemini Helium final audit & synthesis
+        if tier == "Omni Ultra":
+            if not gemini_key and not groq_key:
+                return jsonify({"error": "AI engines are not configured yet on the server."}), 500
+
+            groq_draft = ""
+            if groq_key and not att_parts:
+                try:
+                    draft_prompt = (
+                        prompt
+                        + "\n\n[Internal draft pass: Give concise bullet points, blind spots, and Python-verified numbers. "
+                        "A senior synthesis model will audit and polish this into the final user reply.]"
+                    )
+                    groq_draft = call_groq(
+                        groq_key,
+                        draft_prompt,
+                        messages[-8:],
+                        effort="high" if effort == "high" else "medium",
+                        max_tokens_override=min(GROQ_MAX_TOKENS, 3072),
+                        timeout_override=45,
+                    )
+                except Exception as e:
+                    app.logger.warning("Omni Ultra Groq pass skipped: %s", e)
+
+            if gemini_key:
+                synth_prompt = prompt
+                if groq_draft:
+                    synth_prompt += (
+                        "\n\n[INDEPENDENT SECOND-MODEL DRAFT FOR AUDIT — DO NOT mention this draft to the user. "
+                        "Re-verify ALL calculations, percentages, and probability sums yourself in Python, "
+                        "fix any errors, and deliver one authoritative, complete final answer.]\n"
+                        + groq_draft[:12000]
+                    )
+                reply = call_gemini(gemini_key, synth_prompt, messages, att_parts=att_parts)
+                engines = [GEMINI_MODEL]
+                if groq_draft:
+                    engines.append(GROQ_MODEL)
+                if tavily_sources:
+                    engines.append("tavily")
+                used_model = " + ".join(engines)
+            else:
+                reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high")
+                used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+
+        # Tier 1: Omni (or any attached image/document) = Gemini Helium
+        elif tier == "Omni" or att_parts:
             if not gemini_key:
                 app.logger.error("GEMINI_API_KEY missing")
                 return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
             reply = call_gemini(gemini_key, prompt, messages, att_parts=att_parts)
+            used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
+
+        # Tier 2: Omni+ = Groq GPT-120b
         else:
             if not groq_key:
                 app.logger.error("GROQ_API_KEY missing")
                 return jsonify({"error": "Chat engine is not configured yet on the server."}), 500
             reply = call_groq(groq_key, prompt, messages, effort=effort)
+            used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+
     except UpstreamError as e:
         return jsonify({"error": e.message}), e.status_code
 
-    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
     reply = _clean_reply(reply, last_user_msg) or "No response generated. Please try again."
 
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
@@ -923,7 +1044,13 @@ def chat():
             daemon=True,
         ).start()
 
-    return jsonify({"reply": reply, "usedModel": used_model})
+    return jsonify({
+        "reply": reply,
+        "usedModel": used_model,
+        "tier": tier,
+        "tavilyUsed": bool(tavily_sources),
+        "sources": tavily_sources[:6],
+    })
 
 
 # ---------- Model Callers ----------
@@ -984,7 +1111,7 @@ def call_gemini(key, prompt, messages, att_parts=None):
     return (text or "No response generated.") + note
 
 
-def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
+def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout=60):
     convo = list(base_messages)
     last_resp = None
     for _ in range(8):
@@ -997,7 +1124,7 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
             "max_completion_tokens": max_tokens,
         }
         try:
-            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=60)
+            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=req_timeout)
         except requests.Timeout:
             raise UpstreamError("The server took too long to calculate. Please try again.", 504)
         except requests.RequestException:
@@ -1035,7 +1162,6 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
                 "content": json.dumps(result),
             })
 
-    # Loop exhausted after tool calls: force one final tool-free wrap-up using computed results
     final_payload = {
         "model": GROQ_MODEL,
         "messages": convo + [{
@@ -1046,7 +1172,7 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
         "max_completion_tokens": max_tokens,
     }
     try:
-        final_resp = requests.post(GROQ_URL, headers=headers, json=final_payload, timeout=60)
+        final_resp = requests.post(GROQ_URL, headers=headers, json=final_payload, timeout=req_timeout)
     except requests.RequestException:
         return None, last_resp, None
     if not final_resp.ok:
@@ -1057,14 +1183,16 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
     return ((f_choices[0].get("message") or {}).get("content") or ""), final_resp, f_choices[0].get("finish_reason")
 
 
-def call_groq(key, prompt, messages, effort="medium"):
+def call_groq(key, prompt, messages, effort="medium", max_tokens_override=None, timeout_override=None):
     headers = {"Authorization": f"Bearer {key}"}
     base_messages = [{"role": "system", "content": prompt}] + [
         {"role": "user" if m.get("role") == "user" else "assistant",
          "content": m.get("content", "")} for m in messages
     ]
+    active_max = max_tokens_override or GROQ_MAX_TOKENS
+    req_timeout = timeout_override or 90
 
-    def _post(tools, max_tokens=GROQ_MAX_TOKENS):
+    def _post(tools, max_tokens=active_max):
         payload = {
             "model": GROQ_MODEL,
             "messages": base_messages,
@@ -1075,14 +1203,13 @@ def call_groq(key, prompt, messages, effort="medium"):
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         try:
-            return requests.post(GROQ_URL, headers=headers, json=payload, timeout=90)
+            return requests.post(GROQ_URL, headers=headers, json=payload, timeout=req_timeout)
         except requests.Timeout:
             raise UpstreamError("The server took too long to reply. Please try again in a moment.", 504)
         except requests.RequestException:
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
-    active_max = GROQ_MAX_TOKENS
     resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max)
     if resp.status_code == 413:
         active_max = min(active_max, 2048)
@@ -1092,7 +1219,7 @@ def call_groq(key, prompt, messages, effort="medium"):
     if resp.status_code == 413:
         active_max = min(active_max, 2048)
     if resp.status_code in (400, 413, 429):
-        local_reply, local_resp, local_finish = _run_groq_local_calc(headers, base_messages, effort, active_max)
+        local_reply, local_resp, local_finish = _run_groq_local_calc(headers, base_messages, effort, active_max, req_timeout)
         if local_reply and local_reply.strip():
             local_reply = _groq_continue_if_truncated(headers, local_reply, local_finish, active_max)
             return local_reply + note

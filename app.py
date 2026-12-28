@@ -4,6 +4,8 @@ Libra - Flask backend for Render.
 Environment variables (set in Render, never in code):
   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY,
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
+Optional:
+  ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
 """
 import os
 import re
@@ -24,8 +26,8 @@ from supabase import create_client
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 28 * 1024 * 1024  # 28 MB max request payload (base64 overhead)
-CORS(app)  # tighten to your frontend origin once it's live
+app.config["MAX_CONTENT_LENGTH"] = 28 * 1024 * 1024  # 28 MB max payload (accounts for base64 overhead)
+CORS(app)  # tighten to your frontend origin once finalized
 
 DAILY_MESSAGE_LIMIT = 15
 MAX_MEMORIES_PER_USER = 60
@@ -33,6 +35,8 @@ MAX_NEW_MEMORIES_PER_TURN = 3
 MAX_FACT_LENGTH = 220
 MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
+
+ADMIN_UIDS = {u.strip() for u in os.environ.get("ADMIN_UIDS", "").split(",") if u.strip()}
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
 
@@ -49,7 +53,8 @@ Vision & Document Analysis:
 
 Math & Financial Accuracy (MANDATORY):
 - NEVER compute powers, exponents, compound interest, annuities, roots, logarithms, FX conversions, NPV/IRR, amortization, break-even points, multi-step arithmetic, differences, percentages, or table totals mentally.
-- ALWAYS run Python code (code_interpreter / code_execution) or the calculate tool to verify EVERY numerical calculation BEFORE writing your reply.
+- ALWAYS run Python code (code_interpreter / code_execution) or the calculate tool silently to verify EVERY numerical calculation BEFORE writing your reply.
+- NEVER print, quote, or leak your internal verification Python scripts, tool calls, or raw JSON/control text into the final reply unless the user explicitly asked you to write code.
 - Keep full precision for all intermediate values (like monthly rates r = i/12 and (1+r)^n); only round final displayed values at the very end, and state if you rounded.
 - Copy the verified numbers consistently across every table, formula, breakdown, and takeaway.
 - Distinguish percentage points (e.g., 10% to 15% = +5 percentage points) from relative percentage change (e.g., ₦166,684 more on ₦289,091 = +57.7%).
@@ -116,6 +121,20 @@ TEXT_EXTS = {
 ALLOWED_INLINE_MIMES = set(MIME_EXT_MAP.values())
 
 CITATION_MARKER_RE = re.compile(r"【[^】]*】")
+CONTROL_TOKEN_RE = re.compile(r"<\|[^|>]+\|>")
+TOOL_XML_RE = re.compile(
+    r"<(?:tool_call|function|python_tag|code_interpreter|thought)[^>]*>[\s\S]*?</(?:tool_call|function|python_tag|code_interpreter|thought)>",
+    re.IGNORECASE,
+)
+LEAKED_CALC_JSON_RE = re.compile(r'\{\s*"expression"\s*:\s*"[^"]*"\s*\}')
+INTERNAL_PY_BLOCK_RE = re.compile(
+    r"```(?:python|py)?[ \t]*\n(?:import\s+(?:math|decimal|numpy|pandas)|#[^\n]*verif|fv\s*=|pv\s*=|r\s*=|def\s+fv\()[\s\S]*?```",
+    re.IGNORECASE,
+)
+USER_WANTS_CODE_RE = re.compile(
+    r"\b(?:code|script|python|javascript|typescript|html|css|sql|react|flask|api|website|webpage|function|bug|debug|program|regex|json)\b",
+    re.IGNORECASE,
+)
 MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")
 JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
 SENSITIVE_FACT_RE = re.compile(
@@ -158,15 +177,87 @@ def get_supabase():
     return create_client(url, key)
 
 
+def _safe_json(resp):
+    try:
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def _verify_user():
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
-        return None, (jsonify({"error": "Missing Firebase ID token."}), 401)
+        return None, (jsonify({"error": "Please sign in to continue."}), 401)
     try:
         decoded = firebase_auth.verify_id_token(header[7:].strip())
         return decoded["uid"], None
-    except Exception as e:
-        return None, (jsonify({"error": f"Invalid or expired Firebase ID token: {e}"}), 401)
+    except Exception:
+        return None, (jsonify({"error": "Your session expired. Please sign in again."}), 401)
+
+
+def _parse_iso(ts_str):
+    if not ts_str:
+        return None
+    try:
+        s = str(ts_str).replace("Z", "+00:00")
+        dt = datetime.fromisoformat(s)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def _format_wait_text(seconds):
+    s = max(60, int(seconds))
+    hrs = s // 3600
+    mins = (s % 3600) // 60
+    if hrs >= 24:
+        return "24 hrs"
+    if hrs > 0 and mins > 5:
+        return f"{hrs} hr{'s' if hrs != 1 else ''} {mins} mins"
+    if hrs > 0:
+        return f"{hrs} hr{'s' if hrs != 1 else ''}"
+    return f"{max(1, mins)} min{'s' if mins != 1 else ''}"
+
+
+def _clean_reply(reply, user_text=""):
+    text = CITATION_MARKER_RE.sub("", reply or "")
+    text = CONTROL_TOKEN_RE.sub("", text)
+    text = TOOL_XML_RE.sub("", text)
+    text = LEAKED_CALC_JSON_RE.sub("", text)
+    if not USER_WANTS_CODE_RE.search(user_text or ""):
+        text = INTERNAL_PY_BLOCK_RE.sub("", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return MULTI_SPACE_RE.sub(" ", text).strip()
+
+
+def _sanitize_messages(raw_messages):
+    if not isinstance(raw_messages, list):
+        return []
+    cleaned = []
+    for m in raw_messages[-20:]:
+        if not isinstance(m, dict):
+            continue
+        role = "user" if m.get("role") == "user" else "assistant"
+        content = str(m.get("content") or "").strip()[:30000]
+        if content:
+            cleaned.append({"role": role, "content": content})
+    return cleaned
+
+
+def _friendly_upstream_error(resp, data, fallback_msg):
+    status = getattr(resp, "status_code", 500) or 500
+    raw_err = (data.get("error") or {}).get("message") if isinstance(data.get("error"), dict) else data.get("error")
+    app.logger.warning("Upstream error (%s): %s", status, raw_err or fallback_msg)
+    if status == 429:
+        return UpstreamError("Libra is handling high demand right now. Please come back in a few minutes.", 429)
+    if status == 413:
+        return UpstreamError("Your message or attached file is too large. Please try a smaller file.", 413)
+    if status >= 500:
+        return UpstreamError("The AI engine is temporarily busy. Please try again in a moment.", 503)
+    if status == 400:
+        return UpstreamError("Could not process that request or file format. Please try another file or rephrase.", 400)
+    return UpstreamError(fallback_msg, status)
 
 
 # ---------- Attachment Validation & Gemini Part Builder ----------
@@ -175,7 +266,7 @@ def _prepare_attachments(raw_atts):
     if not raw_atts:
         return [], []
     if not isinstance(raw_atts, list):
-        raise ValueError("attachments must be a list.")
+        raise ValueError("Attachments must be sent as a list.")
     if len(raw_atts) > MAX_ATTACHMENTS:
         raise ValueError(f"You can attach up to {MAX_ATTACHMENTS} files per message.")
 
@@ -194,9 +285,9 @@ def _prepare_attachments(raw_atts):
         try:
             decoded = base64.b64decode(raw_b64, validate=False)
         except Exception:
-            raise ValueError(f"Could not decode attached file: {name}")
+            raise ValueError(f"Could not read the attached file '{name}'.")
         if len(decoded) > MAX_SINGLE_FILE_BYTES:
-            raise ValueError(f"'{name}' exceeds the 10 MB limit.")
+            raise ValueError(f"'{name}' is over 10 MB. Please choose a smaller file.")
 
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
         browser_mime = str(item.get("mimeType") or "").strip().lower()
@@ -295,7 +386,9 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                 timeout=18,
             )
             if resp.ok:
-                content = resp.json()["choices"][0]["message"].get("content") or ""
+                data = _safe_json(resp)
+                choices = data.get("choices") or []
+                content = (choices[0].get("message") or {}).get("content") or "" if choices else ""
                 return _parse_fact_array(content)
         except Exception as e:
             app.logger.warning("Groq memory extraction skipped: %s", e)
@@ -313,8 +406,10 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                 timeout=18,
             )
             if resp.ok:
-                parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                content = "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
+                data = _safe_json(resp)
+                cands = data.get("candidates") or []
+                parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+                content = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought"))
                 return _parse_fact_array(content)
         except Exception as e:
             app.logger.warning("Gemini memory extraction skipped: %s", e)
@@ -521,6 +616,45 @@ def healthz():
     })
 
 
+@app.route("/api/usage", methods=["GET"])
+def usage_status():
+    uid, err = _verify_user()
+    if err:
+        return err
+    if uid in ADMIN_UIDS:
+        return jsonify({
+            "used": 0,
+            "limit": DAILY_MESSAGE_LIMIT,
+            "remaining": DAILY_MESSAGE_LIMIT,
+            "reset_in_seconds": 0,
+            "is_admin": True,
+        })
+    supabase = get_supabase()
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(hours=24)).isoformat()
+    rows = (
+        supabase.table("vantux_usage_log")
+        .select("id, created_at")
+        .eq("username", uid)
+        .gte("created_at", cutoff)
+        .order("created_at", desc=False)
+        .execute()
+    ).data or []
+    used = len(rows)
+    reset_in = 0
+    if used >= DAILY_MESSAGE_LIMIT and rows:
+        oldest_dt = _parse_iso(rows[0].get("created_at")) or now
+        reset_at = oldest_dt + timedelta(hours=24)
+        reset_in = max(60, int((reset_at - now).total_seconds()))
+    return jsonify({
+        "used": used,
+        "limit": DAILY_MESSAGE_LIMIT,
+        "remaining": max(0, DAILY_MESSAGE_LIMIT - used),
+        "reset_in_seconds": reset_in,
+        "is_admin": False,
+    })
+
+
 @app.route("/api/memory", methods=["GET"])
 def list_memories():
     uid, err = _verify_user()
@@ -549,7 +683,7 @@ def add_memory():
     supabase = get_supabase()
     existing_rows = (supabase.table("vantux_memory").select("fact")
                      .eq("username", uid).execute()).data or []
-    existing_facts = [r["fact"] for r in existing_rows]
+    existing_facts = [r["fact"] for r in existing_rows if r.get("fact")]
     if len(existing_facts) >= MAX_MEMORIES_PER_USER:
         return jsonify({"error": f"Memory limit reached ({MAX_MEMORIES_PER_USER} facts). Delete one to add another."}), 400
     if _is_duplicate_fact(fact, existing_facts):
@@ -587,7 +721,7 @@ def chat():
 
     supabase = get_supabase()
     body = request.get_json(silent=True) or {}
-    messages = body.get("messages") or []
+    messages = _sanitize_messages(body.get("messages") or [])
     effort = MODE_TO_EFFORT.get(body.get("mode", "Medium"), "medium")
 
     try:
@@ -595,12 +729,34 @@ def chat():
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
-    usage = (supabase.table("vantux_usage_log").select("id")
-             .eq("username", uid).gte("created_at", cutoff).execute())
-    if len(usage.data or []) >= DAILY_MESSAGE_LIMIT:
-        return jsonify({"error": f"You've reached your {DAILY_MESSAGE_LIMIT} messages for today.",
-                        "code": "daily_limit"}), 429
+    if not messages and not att_parts:
+        return jsonify({"error": "Please enter a message or attach a file."}), 400
+
+    # Enforce daily message limit with exact rolling reset time (unless ADMIN_UIDS)
+    if uid not in ADMIN_UIDS:
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(hours=24)).isoformat()
+        usage_rows = (
+            supabase.table("vantux_usage_log")
+            .select("id, created_at")
+            .eq("username", uid)
+            .gte("created_at", cutoff)
+            .order("created_at", desc=False)
+            .execute()
+        ).data or []
+
+        if len(usage_rows) >= DAILY_MESSAGE_LIMIT:
+            oldest_dt = _parse_iso(usage_rows[0].get("created_at")) or now
+            reset_at = oldest_dt + timedelta(hours=24)
+            reset_in = max(60, int((reset_at - now).total_seconds()))
+            wait_txt = _format_wait_text(reset_in)
+            return jsonify({
+                "error": f"You've hit your {DAILY_MESSAGE_LIMIT}-message limit. Come back in about {wait_txt} for your next message slot.",
+                "code": "daily_limit",
+                "limit": DAILY_MESSAGE_LIMIT,
+                "reset_in_seconds": reset_in,
+                "reset_at": reset_at.isoformat(),
+            }), 429
 
     memories_rows = (supabase.table("vantux_memory").select("fact")
                      .eq("username", uid).order("created_at", desc=False).execute()).data or []
@@ -614,26 +770,28 @@ def chat():
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
 
-    # Auto-route attachments (images/PDF/Office docs) to Gemini Helium
     use_gemini = bool(att_parts) or body.get("modelName") == "Omini"
     used_model = GEMINI_MODEL if use_gemini else GROQ_MODEL
 
     try:
         if use_gemini:
             if not gemini_key:
-                return jsonify({"error": "GEMINI_API_KEY is required in Render for image/document analysis."}), 500
+                app.logger.error("GEMINI_API_KEY missing")
+                return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
             reply = call_gemini(gemini_key, prompt, messages, att_parts=att_parts)
         else:
             if not groq_key:
-                return jsonify({"error": "GROQ_API_KEY missing in Render Environment Variables."}), 500
+                app.logger.error("GROQ_API_KEY missing")
+                return jsonify({"error": "Chat engine is not configured yet on the server."}), 500
             reply = call_groq(groq_key, prompt, messages, effort=effort)
     except UpstreamError as e:
         return jsonify({"error": e.message}), e.status_code
 
-    reply = MULTI_SPACE_RE.sub(" ", CITATION_MARKER_RE.sub("", reply))
+    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    reply = _clean_reply(reply, last_user_msg) or "No response generated. Please try again."
+
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
 
-    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
     mem_user_text = (f"[Attached files: {', '.join(att_names)}]\n" if att_names else "") + last_user_msg
     if (len(last_user_msg.strip()) >= 12 or att_names) and len(existing_facts) < MAX_MEMORIES_PER_USER:
         threading.Thread(
@@ -660,6 +818,8 @@ def call_gemini(key, prompt, messages, att_parts=None):
         else:
             contents.append({"role": "user", "parts": list(att_parts) + [{"text": "Analyze the attached file(s)."}]})
 
+    req_timeout = 110 if att_parts else 90
+
     def _post(tools):
         payload = {
             "system_instruction": {"parts": [{"text": prompt}]},
@@ -667,7 +827,12 @@ def call_gemini(key, prompt, messages, att_parts=None):
         }
         if tools:
             payload["tools"] = tools
-        return requests.post(url, json=payload, headers=headers, timeout=90)
+        try:
+            return requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+        except requests.Timeout:
+            raise UpstreamError("Reading that took too long. Please try again in a moment.", 504)
+        except requests.RequestException:
+            raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
     resp = _post([{"google_search": {}}, {"code_execution": {}}])
@@ -678,19 +843,23 @@ def call_gemini(key, prompt, messages, att_parts=None):
         note = "\n\n*(Live search and Python verification were temporarily unavailable — double-check figures.)*"
         resp = _post(None)
 
-    data = resp.json()
+    data = _safe_json(resp)
     if not resp.ok:
-        raise UpstreamError(data.get("error", {}).get("message", "Gemini request failed."), resp.status_code)
-    try:
-        parts = data["candidates"][0]["content"]["parts"]
-    except (IndexError, KeyError):
-        return "No response generated."
-    text = "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
+        raise _friendly_upstream_error(resp, data, "Libra hit a temporary hiccup. Please try again.")
+
+    cands = data.get("candidates") or []
+    parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+    text = "".join(
+        p.get("text", "")
+        for p in parts
+        if isinstance(p, dict) and p.get("text") and not p.get("thought")
+    )
     return (text or "No response generated.") + note
 
 
 def _run_groq_local_calc(headers, base_messages, effort):
     convo = list(base_messages)
+    last_resp = None
     for _ in range(5):
         payload = {
             "model": GROQ_MODEL,
@@ -699,17 +868,26 @@ def _run_groq_local_calc(headers, base_messages, effort):
             "tool_choice": "auto",
             "reasoning_effort": effort,
         }
-        resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=45)
+        try:
+            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=45)
+        except requests.Timeout:
+            raise UpstreamError("The server took too long to calculate. Please try again.", 504)
+        except requests.RequestException:
+            raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
+        last_resp = resp
         if not resp.ok:
             return None, resp
-        data = resp.json()
-        msg = data["choices"][0]["message"]
+        data = _safe_json(resp)
+        choices = data.get("choices") or []
+        if not choices:
+            return None, resp
+        msg = choices[0].get("message") or {}
         tool_calls = msg.get("tool_calls") or []
         if not tool_calls:
             return (msg.get("content") or ""), resp
         convo.append({
             "role": "assistant",
-            "content": msg.get("content") or "",
+            "content": msg.get("content"),
             "tool_calls": tool_calls,
         })
         for tc in tool_calls:
@@ -728,7 +906,7 @@ def _run_groq_local_calc(headers, base_messages, effort):
                 "name": fn.get("name", "calculate"),
                 "content": json.dumps(result),
             })
-    return None, resp
+    return None, last_resp
 
 
 def call_groq(key, prompt, messages, effort="medium"):
@@ -747,7 +925,12 @@ def call_groq(key, prompt, messages, effort="medium"):
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
-        return requests.post(GROQ_URL, headers=headers, json=payload, timeout=90)
+        try:
+            return requests.post(GROQ_URL, headers=headers, json=payload, timeout=90)
+        except requests.Timeout:
+            raise UpstreamError("The server took too long to reply. Please try again in a moment.", 504)
+        except requests.RequestException:
+            raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
     resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}])
@@ -758,29 +941,31 @@ def call_groq(key, prompt, messages, effort="medium"):
         local_reply, local_resp = _run_groq_local_calc(headers, base_messages, effort)
         if local_reply is not None:
             return local_reply + note
-        resp = local_resp
+        if local_resp is not None:
+            resp = local_resp
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Live search and Python verification hit their limit — double-check any figures.)*"
         resp = _post(None)
 
-    result = resp.json()
+    result = _safe_json(resp)
     if not resp.ok:
-        raise UpstreamError((result.get("error") or {}).get("message", "Engine throttled"), resp.status_code)
-    reply = result["choices"][0]["message"].get("content") or ""
+        raise _friendly_upstream_error(resp, result, "Libra is temporarily busy. Please try again shortly.")
+    choices = result.get("choices") or []
+    reply = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
     return reply + note
 
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(_e):
-    return jsonify({"error": "Upload is too large. Keep files under 10 MB each (max 4 files)."}), 413
+    return jsonify({"error": "Upload is too large. Please keep files under 10 MB each (max 4 files)."}), 413
 
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(e):
     if isinstance(e, HTTPException):
-        return e
+        return jsonify({"error": "Request could not be processed. Please try again."}), e.code or 400
     app.logger.exception("Unhandled error")
-    return jsonify({"error": f"Backend error: {type(e).__name__}: {e}"}), 500
+    return jsonify({"error": "Libra hit a temporary hiccup. Please try again in a moment."}), 500
 
 
 if __name__ == "__main__":

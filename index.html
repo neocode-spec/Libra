@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="libra-build" content="2026-12-27-1405">
+<meta name="libra-build" content="2026-12-28-0115">
 <title>Libra</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='11' fill='%230A0612'/%3E%3Cpath d='M24 9V38M14 38H34' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='15' r='3' fill='%23F5F3FF'/%3E%3Cpath d='M8 15H40' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M8 15L4 26M8 15L12 26M4 26C4 30 6 31 8 31C10 31 12 30 12 26Z' stroke='%238B5CF6' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M40 15L36 26M40 15L44 26M36 26C36 30 38 31 40 31C42 31 44 30 44 26Z' stroke='%23EC4899' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 <style>
@@ -29,7 +29,7 @@ body.cel{--bg:#030108;--bd:rgba(196,181,253,.4)}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22)}
 ::-webkit-scrollbar-corner{background:transparent}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
-aside::-webkit-scrollbar,#sideScroll::-webkit-scrollbar,.table-wrap::-webkit-scrollbar,.math-block::-webkit-scrollbar,.codewrap pre::-webkit-scrollbar{width:3px;height:3px}
+aside::-webkit-scrollbar,#sideScroll::-webkit-scrollbar,.table-wrap::-webkit-scrollbar,.math-block::-webkit-scrollbar,.codewrap pre::-webkit-scrollbar,.pmodal-card::-webkit-scrollbar{width:3px;height:3px}
 aside::-webkit-scrollbar-thumb,#sideScroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.06)}
 aside:hover::-webkit-scrollbar-thumb,#sideScroll:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15)}
 
@@ -49,8 +49,11 @@ button,select,textarea,input{font:inherit;color:inherit}
 body.cel .neb{background:radial-gradient(ellipse at 50% -8%,rgba(139,92,246,.34),transparent 62%),radial-gradient(circle at 12% 70%,rgba(56,189,248,.16),transparent 50%),radial-gradient(circle at 88% 82%,rgba(236,72,153,.18),transparent 50%)}
 .glass{background:var(--gl);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid var(--bd)}
 .gt{background:linear-gradient(115deg,#F5F3FF 10%,var(--a1) 55%,var(--a2) 95%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.gt-gold{background:linear-gradient(112deg,#FFFBEB 5%,#FCD34D 45%,#F59E0B 92%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .btn{border:0;cursor:pointer;color:#fff;font-weight:500;background:linear-gradient(135deg,var(--a1),var(--a2));border-radius:12px;padding:9px 15px;transition:filter .2s,transform .1s}
 .btn:hover{filter:brightness(1.12)}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-gold{border:0;cursor:pointer;color:#140D02;font-weight:700;background:linear-gradient(135deg,#FDE68A,#F59E0B);border-radius:12px;padding:9px 15px;transition:filter .2s,transform .1s}
+.btn-gold:hover{filter:brightness(1.08)}.btn-gold:active{transform:scale(.97)}
 .ghost{background:transparent;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:var(--mu);width:38px;height:38px;min-width:38px;min-height:38px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ghost:hover{color:var(--tx);border-color:rgba(255,255,255,.3)}
 .ic{background:none;border:0;color:var(--mu);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:5px;min-width:34px;min-height:34px;transition:color .15s,background .15s}
@@ -97,6 +100,7 @@ body.side aside{transform:none}
 .navitem.on{background:rgba(139,92,246,.18);border-color:rgba(139,92,246,.4);color:var(--tx)}
 .navitem svg{flex:none;opacity:.9}
 .navitem .cnt{margin-left:auto;font-size:10px;color:var(--mu);background:rgba(255,255,255,.08);border-radius:999px;padding:1px 7px}
+.navitem .up-pill{margin-left:auto;font-size:10px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--a1),var(--a2));border-radius:999px;padding:1px 8px}
 #sideScroll{flex:1 1 auto;min-height:92px;overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
 #hist{display:flex;flex-direction:column;gap:3px;padding-bottom:4px}
 .hi{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border-radius:10px;border:1px solid transparent;cursor:pointer;color:var(--mu);font-size:13px;transition:background .15s,border-color .15s,color .15s;min-height:40px}
@@ -131,7 +135,7 @@ body.side aside{transform:none}
 .kb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .6s}
 .kb-pct{font-size:10.5px;color:var(--tx);font-weight:500;margin-top:4px;display:flex;justify-content:space-between;gap:8px}
 
-/* knowledge modal (live Supabase memory manager) */
+/* knowledge modal */
 #kmodal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));background:rgba(3,1,8,.76);backdrop-filter:blur(8px)}
 .kcard{width:100%;max-width:480px;max-height:min(84vh,84dvh);overflow-y:auto;padding:22px;border-radius:22px}
 @media(max-width:380px){.kcard{padding:17px}}
@@ -159,6 +163,60 @@ body.side aside{transform:none}
 .mem-btn-sm.danger{color:#fda4af;border-color:rgba(244,63,94,.28)}
 .mem-btn-sm.danger:hover{background:rgba(244,63,94,.14);color:#fecdd3}
 @media(max-width:380px){.mem-add{flex-direction:column}.mem-add .btn{width:100%}}
+
+/* ---- Full Pricing Overlay Modal ---- */
+#pricingModal{position:fixed;inset:0;z-index:92;display:grid;place-items:center;padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal));background:rgba(3,1,8,.84);backdrop-filter:blur(12px)}
+.pmodal-card{width:100%;max-width:1040px;max-height:min(90vh,90dvh);overflow-y:auto;padding:24px;border-radius:26px;position:relative}
+@media(max-width:520px){.pmodal-card{padding:18px 14px;border-radius:20px}}
+.pm-head{text-align:center;margin-bottom:18px;padding-right:34px}
+.pm-head h2{margin:0 0 6px;font:300 clamp(24px,4.2vw,36px)/1.12 Fraunces,Georgia,serif}
+.pm-head p{margin:0;color:var(--mu);font-size:13.5px}
+.pm-controls{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:22px}
+.pm-tabs{display:inline-flex;padding:4px;border-radius:999px;background:rgba(255,255,255,.045);border:1px solid var(--bd)}
+.pm-tabs button{background:none;border:0;border-radius:999px;padding:8px 18px;font-size:13.5px;font-weight:500;color:var(--mu);cursor:pointer;white-space:nowrap}
+.pm-tabs button.on{color:#fff;background:linear-gradient(135deg,var(--a1),var(--a2))}
+.pm-subs{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.pm-seg{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12)}
+.pm-seg button{background:none;border:0;border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mu);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.pm-seg button.on{background:rgba(255,255,255,.14);color:#fff;font-weight:500}
+.save-pill{font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(52,211,153,.18);color:#6EE7B7;font-weight:600}
+.pm-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}
+.pm-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:960px){.pm-grid4{grid-template-columns:repeat(2,1fr)}.pm-grid3{grid-template-columns:1fr}}
+@media(max-width:560px){.pm-grid4{grid-template-columns:1fr}}
+.pm-card{position:relative;display:flex;flex-direction:column;padding:18px 16px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1)}
+.pm-card.pop{border-color:rgba(236,72,153,.65);background:linear-gradient(180deg,rgba(44,24,68,.75),rgba(14,10,26,.82))}
+.pm-card.inst{border-color:rgba(245,158,11,.55);background:linear-gradient(180deg,rgba(38,28,8,.72),rgba(14,10,20,.86))}
+.pm-rib{position:absolute;top:-10px;left:16px;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;color:#fff;background:linear-gradient(135deg,var(--a1),var(--a2))}
+.pm-rib.gold{background:linear-gradient(135deg,#FDE68A,#F59E0B);color:#140D02}
+.pm-card h3{margin:2px 0 3px;font:500 19px Fraunces,Georgia,serif}
+.pm-sub{font-size:12px;color:var(--mu);margin:0 0 12px;min-height:34px}
+.pm-price{display:flex;align-items:baseline;gap:5px;margin-bottom:2px}
+.pm-amt{font:600 26px/1.1 Inter,sans-serif}
+.pm-per{font-size:12px;color:var(--mu)}
+.pm-yr{font-size:11px;color:#6EE7B7;min-height:16px;margin-bottom:10px}
+.pm-yr.mu{color:var(--mu)}
+.pm-lims{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.pm-lim{display:flex;justify-content:space-between;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);font-size:11.5px}
+.pm-lim b{color:#fff}.pm-lim.sc b{color:#C4B5FD}.pm-card.inst .pm-lim.sc b{color:#FDE68A}
+.pm-roles{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.pm-rbadge{font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#E9D5FF}
+.pm-card.inst .pm-rbadge{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#FDE68A}
+.pm-list{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:6px;font-size:12.2px;color:rgba(245,243,255,.9);flex:1}
+.pm-list li{display:flex;gap:7px;line-height:1.4}
+.pm-list .ck{color:#34D399;font-weight:700;flex:none}.pm-list .ck.c{color:#7DD3FC}.pm-list .ck.g{color:#FBBF24}
+.pm-list .dim{color:rgba(168,158,194,.55)}
+.pm-card .btn,.pm-card .btn-gold,.pm-btn-ghost{width:100%;font-size:13px;padding:9px 12px}
+.pm-btn-ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:11px;color:#fff;cursor:pointer;font-weight:500}
+.pm-btn-ghost:hover{background:rgba(255,255,255,.12)}
+.pm-foot{margin-top:14px;text-align:center;font-size:11.5px;color:var(--mu);line-height:1.5}
+.pm-notice{margin-top:14px;padding:12px 14px;border-radius:13px;background:rgba(139,92,246,.14);border:1px solid rgba(196,181,253,.35);font-size:12.5px;color:#E9D5FF;text-align:center}
+.pm-brief{margin-top:14px;padding:16px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(245,158,11,.32);display:flex;flex-direction:column;gap:10px}
+.pm-brief h4{margin:0;font:500 16px Fraunces,Georgia,serif;color:#FEF3C7}
+.pm-brief-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:640px){.pm-brief-row{grid-template-columns:1fr}}
+.pm-brief input,.pm-brief textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;font-size:16px;outline:0}
+.pm-brief textarea{min-height:66px;resize:vertical}
 
 /* top bar */
 .top{position:fixed;top:0;left:0;right:0;z-index:20;height:calc(58px + var(--sat));padding-top:var(--sat);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:calc(14px + var(--sal));padding-right:calc(14px + var(--sar));border-width:0 0 1px;transition:left .34s}
@@ -224,7 +282,15 @@ h1{margin:0;font:300 clamp(26px,6.5vw,52px)/1.14 Fraunces,Georgia,serif;letter-s
 .msg.assistant{width:100%;max-width:100%}
 .mh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font:500 15px Fraunces,Georgia,serif}
 .tag{font:500 11px Inter,sans-serif;padding:1px 9px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:var(--mu)}
-.msg.error{align-self:center;max-width:90%;padding:11px 16px;border-radius:14px;background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.4);color:#fecdd3;font-size:14px}
+
+/* Friendly Error & Rate Limit Card */
+.msg.error{align-self:center;width:min(520px,96%);padding:16px 18px;border-radius:18px;background:rgba(244,63,94,.09);border:1px solid rgba(244,63,94,.34);color:#ffe4e6;font-size:13.5px;display:flex;flex-direction:column;gap:8px;text-align:center}
+.msg.error.limit{background:linear-gradient(180deg,rgba(44,24,68,.7),rgba(18,12,32,.85));border-color:rgba(196,181,253,.45);color:var(--tx)}
+.err-title{font:500 16px Fraunces,Georgia,serif;color:#fff}
+.err-body{color:rgba(245,243,255,.86);line-height:1.5}
+.err-act{display:flex;justify-content:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.err-act button{font-size:12.5px;padding:7px 14px;border-radius:10px}
+
 .thinking{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu);font-size:13px;text-align:center}
 .ic.liked{color:#34d399}
 .ic.disliked{color:#fb7185}
@@ -573,6 +639,11 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
       Archived
       <span class="cnt" id="archCnt">0</span>
     </button>
+    <button class="navitem" type="button" id="navPricing">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      Plans &amp; Pricing
+      <span class="up-pill">Free</span>
+    </button>
   </div>
 
   <div class="lbl"><span id="histHeading">Recent chats</span><span class="lbl-cnt" id="chatCnt">0</span></div>
@@ -739,6 +810,202 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
   </div>
 </div>
 
+<!-- Pricing Overlay Modal -->
+<div id="pricingModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+  <div class="pmodal-card glass">
+    <button class="ghost kclose" id="pmClose" type="button" aria-label="Close pricing">✕</button>
+    <div class="pm-head">
+      <h2 id="pmTitle" class="gt">Plans &amp; Pricing</h2>
+      <p>Start free with 15 daily messages &amp; 40M Libra Scales. Scale to Executive &amp; Wall Street command.</p>
+    </div>
+
+    <div class="pm-controls">
+      <div class="pm-tabs" role="tablist">
+        <button type="button" id="pmTabInd" class="on" role="tab" aria-selected="true">Individual</button>
+        <button type="button" id="pmTabEnt" role="tab" aria-selected="false">Business &amp; Enterprise</button>
+      </div>
+      <div class="pm-subs">
+        <div class="pm-seg" aria-label="Billing cycle">
+          <button type="button" id="pmBillMo" class="on">Monthly</button>
+          <button type="button" id="pmBillYr">Annual <span class="save-pill">-20%</span></button>
+        </div>
+        <div class="pm-seg" aria-label="Currency">
+          <button type="button" id="pmCurNgn" class="on">NGN (₦)</button>
+          <button type="button" id="pmCurUsd">USD ($)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="pmGridInd" class="pm-grid4">
+      <div class="pm-card">
+        <h3>Free</h3>
+        <p class="pm-sub">Everyday decision engine &amp; coding.</p>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="free">₦0</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr mu">Current Plan</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Daily limit</span><b>15 msgs / day</b></div>
+          <div class="pm-lim sc"><span>Libra Scale</span><b>40M Scales*</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>Exact Python math &amp; KaTeX</span></li>
+          <li><span class="ck">✓</span><span>Code &amp; website help</span></li>
+          <li><span class="ck">✓</span><span>Live web search grounding</span></li>
+          <li><span class="ck">✓</span><span>Synced Supabase memory</span></li>
+          <li class="dim"><span class="ck">–</span><span>Vision &amp; Docs upload</span></li>
+        </ul>
+        <button type="button" class="pm-btn-ghost" data-pm-pick="Free">Active Plan</button>
+      </div>
+
+      <div class="pm-card">
+        <h3>Plus</h3>
+        <p class="pm-sub">For founders &amp; builders making weekly calls.</p>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="plus">₦6,500</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr" data-pm-note="plus">&nbsp;</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Daily limit</span><b>100 msgs / day</b></div>
+          <div class="pm-lim sc"><span>Libra Scale</span><b>120M Scales*</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>Everything in Free</span></li>
+          <li><span class="ck">✓</span><span>Vision &amp; Docs (40 / mo)</span></li>
+          <li><span class="ck">✓</span><span>PDF, Word, Excel, PPT &amp; Images</span></li>
+          <li><span class="ck">✓</span><span>Expanded memory &amp; Projects</span></li>
+          <li><span class="ck c">✦</span><span>Roadmap: Doc/Sheet export</span></li>
+        </ul>
+        <button type="button" class="pm-btn-ghost" data-pm-pick="Plus">Upgrade to Plus →</button>
+      </div>
+
+      <div class="pm-card pop">
+        <span class="pm-rib">Most Popular</span>
+        <h3>Pro Plus</h3>
+        <p class="pm-sub">Deep simulation power for serious operators.</p>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="proplus">₦18,000</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr" data-pm-note="proplus">&nbsp;</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Daily limit</span><b>500 msgs / day</b></div>
+          <div class="pm-lim sc"><span>Libra Scale</span><b>500M Scales*</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>Everything in Plus</span></li>
+          <li><span class="ck">✓</span><span>Vision &amp; Docs (150 / mo)</span></li>
+          <li><span class="ck">✓</span><span>High, Critical &amp; Celestial depth</span></li>
+          <li><span class="ck">✓</span><span>Multi-scenario financial tables</span></li>
+          <li><span class="ck c">✦</span><span>Roadmap: Email &amp; Agents</span></li>
+        </ul>
+        <button type="button" class="btn" data-pm-pick="Pro Plus">Upgrade to Pro Plus →</button>
+      </div>
+
+      <div class="pm-card">
+        <h3>Ultra</h3>
+        <p class="pm-sub">Maximum firepower for heavy decision-makers.</p>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="ultra">₦45,000</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr" data-pm-note="ultra">&nbsp;</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Daily limit</span><b>1,000 msgs / day*</b></div>
+          <div class="pm-lim sc"><span>Libra Scale</span><b>1B Scales*</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>Everything in Pro Plus</span></li>
+          <li><span class="ck">✓</span><span>Vision &amp; Docs (400 / mo)</span></li>
+          <li><span class="ck">✓</span><span>Flagship multi-file reasoning</span></li>
+          <li><span class="ck">✓</span><span>Deep memory &amp; priority speed</span></li>
+          <li><span class="ck c">✦</span><span>Priority Agentic &amp; Email beta</span></li>
+        </ul>
+        <button type="button" class="pm-btn-ghost" data-pm-pick="Ultra">Upgrade to Ultra →</button>
+      </div>
+    </div>
+
+    <div id="pmGridEnt" class="pm-grid3 hidden">
+      <div class="pm-card">
+        <h3>Libra Team</h3>
+        <p class="pm-sub">Shared decision workspace for departments.</p>
+        <div class="pm-roles">
+          <span class="pm-rbadge">Libra Colleague</span>
+          <span class="pm-rbadge">Libra Manager</span>
+          <span class="pm-rbadge">Libra HR</span>
+        </div>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="team">₦120,000</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr" data-pm-note="team">&nbsp;</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Seats</span><b>Up to 10 seats</b></div>
+          <div class="pm-lim sc"><span>Org vault</span><b>Shared Team Scales</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>Colleague, Manager &amp; HR modes</span></li>
+          <li><span class="ck">✓</span><span>Shared Projects &amp; org memory</span></li>
+          <li><span class="ck">✓</span><span>SOP, policy &amp; hiring matrix audits</span></li>
+          <li><span class="ck c">✦</span><span>Roadmap: Team Agentic flows</span></li>
+        </ul>
+        <button type="button" class="pm-btn-ghost" data-pm-pick="Libra Team">Request Team Access →</button>
+      </div>
+
+      <div class="pm-card pop">
+        <span class="pm-rib">Company OS</span>
+        <h3>Libra Executive</h3>
+        <p class="pm-sub">Includes <b>Libra CEO</b> — built to run a company.</p>
+        <div class="pm-roles">
+          <span class="pm-rbadge">Libra CEO</span>
+          <span class="pm-rbadge">Board of Directors</span>
+          <span class="pm-rbadge">Shareholder</span>
+        </div>
+        <div class="pm-price"><span class="pm-amt" data-pm-price="exec">₦450,000</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr" data-pm-note="exec">&nbsp;</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Seats</span><b>Up to 25 seats</b></div>
+          <div class="pm-lim sc"><span>Org vault</span><b>Executive Org Scales</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck">✓</span><span>CEO, Board &amp; Shareholder modes</span></li>
+          <li><span class="ck">✓</span><span>Cross-department company oversight</span></li>
+          <li><span class="ck">✓</span><span>Board-pack PDF &amp; Excel audits</span></li>
+          <li><span class="ck c">✦</span><span>Roadmap: Inbox, Reports &amp; Agents</span></li>
+        </ul>
+        <button type="button" class="btn" data-pm-pick="Libra Executive">Book Executive Demo →</button>
+      </div>
+
+      <div class="pm-card inst">
+        <span class="pm-rib gold">Institutional</span>
+        <h3 class="gt-gold">Libra Wall Street</h3>
+        <p class="pm-sub">Private desk for funds, syndicates &amp; trading floors.</p>
+        <div class="pm-roles">
+          <span class="pm-rbadge">Libra Investor</span>
+          <span class="pm-rbadge">Libra Wall Street</span>
+        </div>
+        <div class="pm-price"><span class="pm-amt gt-gold" data-pm-price="wallstreet">$10,000</span><span class="pm-per">/ mo</span></div>
+        <div class="pm-yr mu">Annual contract · Custom SLA</div>
+        <div class="pm-lims">
+          <div class="pm-lim"><span>Deployment</span><b>Private / Dedicated</b></div>
+          <div class="pm-lim sc"><span>Org vault</span><b>Unlimited Dedicated</b></div>
+        </div>
+        <ul class="pm-list">
+          <li><span class="ck g">✓</span><span>Investor &amp; Wall Street desk suites</span></li>
+          <li><span class="ck g">✓</span><span>Custom market-data &amp; feed hooks</span></li>
+          <li><span class="ck g">✓</span><span>Private API, SSO &amp; zero retention</span></li>
+          <li><span class="ck g">✓</span><span>Dedicated advisor &amp; 99.9% SLA</span></li>
+        </ul>
+        <button type="button" class="btn-gold" data-pm-pick="Libra Wall Street">Book Private Briefing →</button>
+      </div>
+    </div>
+
+    <div id="pmNotice" class="pm-notice hidden"></div>
+    <form id="pmBriefForm" class="pm-brief hidden">
+      <h4 id="pmBriefTitle">Request Enterprise Briefing</h4>
+      <div class="pm-brief-row">
+        <input id="pmBName" type="text" placeholder="Your name" required>
+        <input id="pmBEmail" type="email" placeholder="Work email" required>
+        <input id="pmBOrg" type="text" placeholder="Company / Fund" required>
+      </div>
+      <textarea id="pmBNote" placeholder="Tell us your team size, workflows, or data integrations needed..."></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="pm-btn-ghost" style="width:auto" id="pmBriefCancel">Cancel</button>
+        <button type="submit" class="btn-gold" style="width:auto">Submit Request →</button>
+      </div>
+    </form>
+
+    <div class="pm-foot">*40M+ Scale unified cloud archiving, spreadsheet/doc exports, email inbox connectors, and Agentic workflows represent upcoming roadmap capabilities. Ultra includes fair-use protections on heavy Vision/Doc runs.</div>
+  </div>
+</div>
+
 <div id="kmodal" class="hidden">
   <div class="kcard glass">
     <button class="ghost kclose" id="kcloseBtn" type="button" aria-label="Close">✕</button>
@@ -805,10 +1072,19 @@ const AUTH_HINT_KEY = "libra_auth_hint";
 const LAST_USER_KEY = "libra_last_user";
 const UPD_TS_KEY = "libra_upd_ts";
 
+const PRICES = {
+  free:       { ngn: 0,        usd: 0 },
+  plus:       { ngn: 6500,     usd: 4.5 },
+  proplus:    { ngn: 18000,    usd: 12 },
+  ultra:      { ngn: 45000,    usd: 29 },
+  team:       { ngn: 120000,   usd: 79 },
+  exec:       { ngn: 450000,   usd: 299 },
+  wallstreet: { ngn: 15500000, usd: 10000 }
+};
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// Immediate pre-auth visibility check (prevents login flash for signed-in users)
 function getCachedUser() {
   try { return JSON.parse(localStorage.getItem(LAST_USER_KEY)) || null; } catch (_) { return null; }
 }
@@ -843,7 +1119,11 @@ function renderKatexExpr(expr, displayMode) {
 }
 
 function renderMarkdown(raw) {
-  let src = String(raw || "").replace(/\r\n?/g, "\n");
+  let src = String(raw || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/<\|[^|>]+\|>/g, "")
+    .replace(/<(?:tool_call|function|python_tag|code_interpreter)[^>]*>[\s\S]*?<\/(?:tool_call|function|python_tag|code_interpreter)>/gi, "");
+
   const codeBlocks = [];
   const inlineCodes = [];
   const mathItems = [];
@@ -1095,6 +1375,7 @@ const MAX_PILE_H = 12;
 function isChatBarUncovered() {
   if (!$("login").classList.contains("hidden")) return false;
   if (!$("kmodal").classList.contains("hidden")) return false;
+  if (!$("pricingModal").classList.contains("hidden")) return false;
   if (!$("market").classList.contains("hidden")) return false;
   if (!$("projects").classList.contains("hidden")) return false;
   if (document.body.classList.contains("side") && innerWidth < 900) return false;
@@ -1482,6 +1763,15 @@ function relTime(ts) {
   if (days < 7) return days + "d ago";
   return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+function formatWait(seconds) {
+  const s = Math.max(60, Math.round(Number(seconds) || 0));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  if (hrs >= 24) return "24 hrs";
+  if (hrs > 0 && mins > 5) return `${hrs} hr${hrs === 1 ? "" : "s"} ${mins} mins`;
+  if (hrs > 0) return `${hrs} hr${hrs === 1 ? "" : "s"}`;
+  return `${Math.max(1, mins)} min${mins === 1 ? "" : "s"}`;
+}
 
 /* ---------- Theme ---------- */
 const THEMES = ["violet", "blue", "red", "green", "gold", "mono"];
@@ -1559,7 +1849,16 @@ $("pickDocBtn").onclick = () => { setAttPop(false); $("fileDoc").click(); };
 $("pickCamBtn").onclick = () => { setAttPop(false); $("fileCam").click(); };
 document.addEventListener("click", (e) => { if (!$("attWrap").contains(e.target)) setAttPop(false); });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { setPop(false); setAttPop(false); thmPop.classList.remove("open"); closeRowMenu(); }
+  if (e.key === "Escape") {
+    setPop(false);
+    setAttPop(false);
+    thmPop.classList.remove("open");
+    closeRowMenu();
+    $("pricingModal").classList.add("hidden");
+    $("kmodal").classList.add("hidden");
+    $("market").classList.add("hidden");
+    $("projects").classList.add("hidden");
+  }
 });
 
 function renderAttPreview() {
@@ -1666,6 +1965,107 @@ $("inp").addEventListener("paste", (e) => {
   if (files.length) addFiles(files);
 });
 
+/* ---------- Pricing Overlay Logic ---------- */
+let pmCur = "ngn";
+let pmAnnual = false;
+let pmSelectedBriefPlan = "";
+
+function fmtMoney(amount, currency) {
+  if (amount === 0) return currency === "ngn" ? "₦0" : "$0";
+  if (currency === "ngn") return "₦" + Math.round(amount).toLocaleString("en-NG");
+  return Number.isInteger(amount) ? "$" + amount.toLocaleString("en-US") : "$" + amount.toFixed(2);
+}
+
+function updatePricingOverlay() {
+  document.querySelectorAll("[data-pm-price]").forEach((el) => {
+    const k = el.dataset.pmPrice;
+    const p = PRICES[k];
+    if (!p) return;
+    const base = p[pmCur];
+    const shown = (pmAnnual && k !== "free" && k !== "wallstreet") ? base * 0.8 : base;
+    el.textContent = fmtMoney(shown, pmCur);
+  });
+  document.querySelectorAll("[data-pm-note]").forEach((el) => {
+    const k = el.dataset.pmNote;
+    const p = PRICES[k];
+    if (!p) return;
+    if (pmAnnual) {
+      el.textContent = "Billed " + fmtMoney(p[pmCur] * 0.8 * 12, pmCur) + " / yr (-20%)";
+    } else {
+      el.innerHTML = "&nbsp;";
+    }
+  });
+}
+
+function openPricing(tab = "ind") {
+  $("pmNotice").classList.add("hidden");
+  $("pmNotice").textContent = "";
+  $("pmBriefForm").classList.add("hidden");
+  if (tab === "ent") {
+    $("pmTabEnt").classList.add("on");
+    $("pmTabInd").classList.remove("on");
+    $("pmGridEnt").classList.remove("hidden");
+    $("pmGridInd").classList.add("hidden");
+  } else {
+    $("pmTabInd").classList.add("on");
+    $("pmTabEnt").classList.remove("on");
+    $("pmGridInd").classList.remove("hidden");
+    $("pmGridEnt").classList.add("hidden");
+  }
+  updatePricingOverlay();
+  $("pricingModal").classList.remove("hidden");
+  if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
+}
+
+$("navPricing").onclick = () => openPricing("ind");
+$("pmClose").onclick = () => $("pricingModal").classList.add("hidden");
+$("pricingModal").addEventListener("click", (e) => { if (e.target.id === "pricingModal") $("pricingModal").classList.add("hidden"); });
+
+$("pmTabInd").onclick = () => openPricing("ind");
+$("pmTabEnt").onclick = () => openPricing("ent");
+$("pmBillMo").onclick = () => { pmAnnual = false; $("pmBillMo").classList.add("on"); $("pmBillYr").classList.remove("on"); updatePricingOverlay(); };
+$("pmBillYr").onclick = () => { pmAnnual = true; $("pmBillYr").classList.add("on"); $("pmBillMo").classList.remove("on"); updatePricingOverlay(); };
+$("pmCurNgn").onclick = () => { pmCur = "ngn"; $("pmCurNgn").classList.add("on"); $("pmCurUsd").classList.remove("on"); updatePricingOverlay(); };
+$("pmCurUsd").onclick = () => { pmCur = "usd"; $("pmCurUsd").classList.add("on"); $("pmCurNgn").classList.remove("on"); updatePricingOverlay(); };
+
+document.querySelectorAll("[data-pm-pick]").forEach((btn) => {
+  btn.onclick = () => {
+    const pick = btn.dataset.pmPick;
+    const notice = $("pmNotice");
+    const brief = $("pmBriefForm");
+    if (pick === "Free") {
+      brief.classList.add("hidden");
+      notice.textContent = "You're currently on the Free plan (15 daily messages · 40M Scales roadmap vault).";
+      notice.classList.remove("hidden");
+    } else if (pick.startsWith("Libra ")) {
+      pmSelectedBriefPlan = pick;
+      notice.classList.add("hidden");
+      $("pmBriefTitle").textContent = `Request ${pick} Briefing`;
+      if (user) {
+        if (!$("pmBName").value) $("pmBName").value = user.displayName || "";
+        if (!$("pmBEmail").value) $("pmBEmail").value = user.email || "";
+      }
+      brief.classList.remove("hidden");
+      brief.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      brief.classList.add("hidden");
+      notice.textContent = `${pick} selected — Paystack instant checkout is being wired up to unlock higher daily limits & Vision/Docs.`;
+      notice.classList.remove("hidden");
+      notice.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  };
+});
+
+$("pmBriefCancel").onclick = () => $("pmBriefForm").classList.add("hidden");
+$("pmBriefForm").onsubmit = (e) => {
+  e.preventDefault();
+  const org = $("pmBOrg").value.trim() || "your team";
+  $("pmBriefForm").classList.add("hidden");
+  $("pmNotice").textContent = `Briefing request recorded for ${org} (${pmSelectedBriefPlan}). Our team will follow up via email once enterprise onboarding opens.`;
+  $("pmNotice").classList.remove("hidden");
+  e.target.reset();
+};
+
 /* ---------- Live Supabase Memory (/api/memory) ---------- */
 function computeKnowledge() {
   const count = memories.length;
@@ -1716,7 +2116,7 @@ async function fetchMemories(silent = true) {
     clearTimeout(timer);
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { $("login").classList.remove("hidden"); return; }
-    if (!res.ok) throw new Error(data.error || "Could not load memories (" + res.status + ")");
+    if (!res.ok) throw new Error(data.error || "Could not load memories.");
     memories = Array.isArray(data.memories) ? data.memories : [];
     if (typeof data.max === "number" && data.max > 0) memoryMax = data.max;
     memLoaded = true;
@@ -1724,7 +2124,7 @@ async function fetchMemories(silent = true) {
   } catch (err) {
     memError = err.name === "AbortError"
       ? "Server is waking up — tap Refresh in a moment."
-      : (err.message === "Failed to fetch" ? "Could not reach /api/memory. Check connection and tap Refresh." : err.message);
+      : "Could not reach memory right now. Tap Refresh to try again.";
   } finally {
     memLoading = false;
     computeKnowledge();
@@ -2010,7 +2410,7 @@ function openRowMenu(anchor, conv) {
   m.querySelector('[data-a="rename"]').onclick = () => { closeRowMenu(); renderHist(conv.id); };
 }
 
-/* ---------- Messages ---------- */
+/* ---------- Messages & Clean Error Wrapping ---------- */
 function speak(text) {
   try {
     speechSynthesis.cancel();
@@ -2069,6 +2469,19 @@ function userAttsHTML(atts, liveAtts) {
   }).join("")}</div>`;
 }
 
+function addErrorCard({ title, body, isLimit = false }) {
+  const d = document.createElement("div");
+  d.className = "msg error" + (isLimit ? " limit" : "");
+  d.innerHTML = `
+    <div class="err-title">${esc(title)}</div>
+    <div class="err-body">${esc(body)}</div>
+    ${isLimit ? '<div class="err-act"><button type="button" class="btn" data-open-pricing="1">See Plans &amp; Pricing →</button></div>' : ""}`;
+  const pBtn = d.querySelector("[data-open-pricing]");
+  if (pBtn) pBtn.onclick = () => openPricing("ind");
+  $("thread").appendChild(d);
+  return d;
+}
+
 function addMsg(role, text, meta, msgObj, liveAtts) {
   const d = document.createElement("div");
   d.className = "msg " + role;
@@ -2086,7 +2499,7 @@ function addMsg(role, text, meta, msgObj, liveAtts) {
     d.innerHTML = `${attHtml}<div class="ubub">${esc(text)}</div>${userActionsHTML()}`;
     wireUserActions(d, msgObj);
   } else {
-    d.innerHTML = `<div class="mb">${esc(text)}</div>`;
+    return addErrorCard({ title: "Notice", body: String(text || "Something went wrong. Please try again.") });
   }
   $("thread").appendChild(d);
   return d;
@@ -2095,6 +2508,7 @@ function addMsg(role, text, meta, msgObj, liveAtts) {
 function wireUserActions(d, msgObj) {
   d.querySelector('[data-act="copy"]').onclick = (e) => copyText(msgObj.content, e.currentTarget);
   d.querySelector('[data-act="edit"]').onclick = () => {
+    if (busy) return;
     const current = msgObj.content;
     d.innerHTML = `<div class="uedit"><textarea>${esc(current)}</textarea>
       <div class="uedit-row">
@@ -2110,7 +2524,7 @@ function wireUserActions(d, msgObj) {
     };
     d.querySelector('[data-a="save"]').onclick = () => {
       const newText = ta.value.trim();
-      if (!newText) return;
+      if (!newText || busy) return;
       editAndResubmit(msgObj, newText);
     };
   };
@@ -2127,10 +2541,11 @@ function wireAssistantActions(d, msgObj) {
   const dislikeBtn = d.querySelector('[data-act="dislike"]');
   likeBtn.onclick = () => { likeBtn.classList.toggle("liked"); dislikeBtn.classList.remove("disliked"); };
   dislikeBtn.onclick = () => { dislikeBtn.classList.toggle("disliked"); likeBtn.classList.remove("liked"); };
-  d.querySelector('[data-act="regen"]').onclick = () => regenerate(msgObj, d);
+  d.querySelector('[data-act="regen"]').onclick = () => { if (!busy) regenerate(msgObj, d); };
 }
 
 function editAndResubmit(msgObj, newText) {
+  if (busy) return;
   const conv = convs.find((c) => c.id === activeId);
   if (!conv) return;
   const idx = conv.messages.indexOf(msgObj);
@@ -2148,6 +2563,7 @@ function editAndResubmit(msgObj, newText) {
 }
 
 function regenerate(assistantMsgObj, domEl) {
+  if (busy) return;
   const conv = convs.find((c) => c.id === activeId);
   if (!conv || !assistantMsgObj) return;
   const idx = conv.messages.indexOf(assistantMsgObj);
@@ -2355,7 +2771,7 @@ async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
   try {
     const token = await user.getIdToken();
     const ctrl = new AbortController();
-    const timeout = setTimeout(() => ctrl.abort(), 120000);
+    const timeout = setTimeout(() => ctrl.abort(), hasAtts ? 135000 : 120000);
     const payload = {
       modelName: MODEL_MAP[modelUi] || "Omini+",
       mode,
@@ -2380,7 +2796,10 @@ async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 401) $("login").classList.remove("hidden");
-      throw new Error(data.error || "Server error (" + res.status + ")");
+      const errObj = new Error(data.error || "Request failed");
+      errObj.status = res.status;
+      errObj.data = data;
+      throw errObj;
     }
     const reply = data.reply || "No response generated.";
     const usedGemini = data.usedModel ? data.usedModel.includes("gemini") : (hasAtts && modelUi === "Omni");
@@ -2399,9 +2818,56 @@ async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
   } catch (err) {
     think.stop();
     if (!isRegen) conv.messages.pop();
-    addMsg("error", err.name === "AbortError"
-      ? "The server took too long to answer. Please try again."
-      : (err.message === "Failed to fetch" ? "Could not reach the Libra server. Check your connection and try again." : err.message));
+
+    const st = err.status || 0;
+    const d = err.data || {};
+    const rawMsg = String(err.message || "");
+    const looksRaw = /<!doctype|<html|traceback|exception|error\s*\(/i.test(rawMsg);
+
+    if (d.code === "daily_limit" || (st === 429 && d.reset_in_seconds)) {
+      const waitTxt = formatWait(d.reset_in_seconds || 86400);
+      addErrorCard({
+        isLimit: true,
+        title: `You've hit your ${d.limit || 15}-message limit`,
+        body: `Come back in about ${waitTxt} for your next message slot (rolling 24-hour window), or view Plans & Pricing for higher daily limits.`
+      });
+    } else if (st === 429) {
+      addErrorCard({
+        isLimit: true,
+        title: "High demand right now",
+        body: "The engine is busy for a moment. Please come back in a few minutes or try switching models."
+      });
+    } else if (st === 401) {
+      addErrorCard({
+        title: "Session expired",
+        body: "Please sign in again to continue weighing decisions."
+      });
+    } else if (st === 413) {
+      addErrorCard({
+        title: "File too large",
+        body: "Please keep each attached file under 10 MB (up to 4 files per message)."
+      });
+    } else if (err.name === "AbortError") {
+      addErrorCard({
+        title: "Response took too long",
+        body: "The server took too long to respond (if it just woke up or read a large file). Please try again in a moment."
+      });
+    } else if (rawMsg === "Failed to fetch") {
+      addErrorCard({
+        title: "Connection issue",
+        body: "Could not reach the Libra server. Check your internet connection and try again."
+      });
+    } else if (st >= 500 || looksRaw) {
+      addErrorCard({
+        title: "Temporary server hiccup",
+        body: "Libra hit a brief snag finishing that request. Please try again in a moment."
+      });
+    } else {
+      addErrorCard({
+        title: "Couldn't complete request",
+        body: rawMsg || "Please try again in a moment."
+      });
+    }
   } finally {
     save(); renderHist(); saveResumeState();
     busy = false; $("send").disabled = false;
@@ -2425,7 +2891,7 @@ let lastCheckAt = 0;
 
 function triggerAutoReload() {
   const lastTs = Number(sessionStorage.getItem(UPD_TS_KEY) || 0);
-  if (Date.now() - lastTs < 15000) return; // loop guard
+  if (Date.now() - lastTs < 15000) return;
   sessionStorage.setItem(UPD_TS_KEY, String(Date.now()));
   saveResumeState();
   $("updToast").classList.add("show");
@@ -2450,11 +2916,8 @@ async function checkForUpdate() {
       return;
     }
     if (currentHash !== baselineHash) {
-      if (busy) {
-        pendingUpdate = true;
-      } else {
-        triggerAutoReload();
-      }
+      if (busy) pendingUpdate = true;
+      else triggerAutoReload();
     }
   } catch (_) {}
 }
@@ -2466,7 +2929,7 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("focus", () => checkForUpdate());
 
-/* ---------- Instant Hydration from Cached User (prevents blank screen on refresh) ---------- */
+/* ---------- Instant Hydration from Cached User ---------- */
 function hydrateForUid(uid, displayName) {
   hydratedUid = uid;
   const name = displayName || "You";
@@ -2625,11 +3088,14 @@ $("signout").onclick = () => {
     localStorage.removeItem(LAST_USER_KEY);
     localStorage.removeItem(resumeKey());
   } catch (_) {}
+  pendingUpdate = false;
   signOut(auth).then(() => {
     hydratedUid = null;
+    viewFilter = "all";
     convs = []; activeId = null; memories = []; memLoaded = false; memError = "";
     pendingAtts = []; renderAttPreview();
     clearTimeout(memRefreshTimer);
+    showHero();
     renderHist();
   });
 };

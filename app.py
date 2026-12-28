@@ -6,6 +6,8 @@ Environment variables (set in Render, never in code):
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
 Optional:
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
+  GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
+  GEMINI_MAX_TOKENS (default 16384)
 """
 import os
 import re
@@ -36,6 +38,11 @@ MAX_FACT_LENGTH = 220
 MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
+# Free-tier Groq counts input + max_completion_tokens toward its 8,000 TPM cap.
+# Raise GROQ_MAX_TOKENS to 12288 or 16384 in Render if you move to a paid Groq tier.
+GROQ_MAX_TOKENS = max(1024, int(os.environ.get("GROQ_MAX_TOKENS", "4096")))
+GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
+
 ADMIN_UIDS = {u.strip() for u in os.environ.get("ADMIN_UIDS", "").split(",") if u.strip()}
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
@@ -54,6 +61,7 @@ Vision & Document Analysis:
 Math & Financial Accuracy (MANDATORY):
 - NEVER compute powers, exponents, compound interest, annuities, roots, logarithms, FX conversions, NPV/IRR, amortization, break-even points, multi-step arithmetic, differences, percentages, or table totals mentally.
 - ALWAYS run Python code (code_interpreter / code_execution) or the calculate tool silently to verify EVERY numerical calculation BEFORE writing your reply.
+- For probability simulations and scenario tables: verify EVERY scenario row, confirm all probability weights sum to EXACTLY 100%, and compute every expected value and column total in Python. Never verify only the base case and estimate the remaining rows mentally.
 - NEVER print, quote, or leak your internal verification Python scripts, tool calls, or raw JSON/control text into the final reply unless the user explicitly asked you to write code.
 - Keep full precision for all intermediate values (like monthly rates r = i/12 and (1+r)^n); only round final displayed values at the very end, and state if you rounded.
 - Copy the verified numbers consistently across every table, formula, breakdown, and takeaway.
@@ -64,7 +72,7 @@ Principles:
 - Use live search for anything time-sensitive, including prices and exchange rates, and give the date of any rate you use.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, and pair criticism with a way forward.
-- Keep responses tight unless the user asks for depth.
+- Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
 
 Formatting:
 - Use Markdown tables for comparisons and tabular data. Use <br> to separate multiple bullet points inside a single table cell.
@@ -252,12 +260,24 @@ def _friendly_upstream_error(resp, data, fallback_msg):
     if status == 429:
         return UpstreamError("Libra is handling high demand right now. Please come back in a few minutes.", 429)
     if status == 413:
-        return UpstreamError("Your message or attached file is too large. Please try a smaller file.", 413)
+        return UpstreamError("Your message or attached file is too large. Please try a smaller file or shorter chat.", 413)
     if status >= 500:
         return UpstreamError("The AI engine is temporarily busy. Please try again in a moment.", 503)
     if status == 400:
         return UpstreamError("Could not process that request or file format. Please try another file or rephrase.", 400)
     return UpstreamError(fallback_msg, status)
+
+
+def _stitch_continuation(existing, addition):
+    if not addition:
+        return existing
+    if not existing:
+        return addition
+    if existing[-1].isspace() or addition[0].isspace():
+        return existing + addition
+    if existing[-1] in ".?!:;," and addition[0] == "|":
+        return existing + " " + addition
+    return existing + addition
 
 
 # ---------- Attachment Validation & Gemini Part Builder ----------
@@ -369,6 +389,33 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
         f"LATEST ASSISTANT REPLY (context only):\n{assistant_reply[:1200]}"
     )
 
+    # Prefer Gemini first so background memory saves don't consume Groq free-tier RPM/TPM
+    if gemini_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": gemini_key},
+                json={
+                    "system_instruction": {"parts": [{"text": MEMORY_EXTRACT_PROMPT}]},
+                    "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
+                    "generationConfig": {"maxOutputTokens": 1024},
+                },
+                timeout=18,
+            )
+            if resp.ok:
+                data = _safe_json(resp)
+                cands = data.get("candidates") or []
+                parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+                content = "".join(
+                    p.get("text", "")
+                    for p in parts
+                    if isinstance(p, dict) and p.get("text") and not p.get("thought")
+                )
+                return _parse_fact_array(content)
+        except Exception as e:
+            app.logger.warning("Gemini memory extraction skipped: %s", e)
+
     if groq_key:
         try:
             resp = requests.post(
@@ -381,7 +428,7 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                         {"role": "user", "content": user_payload},
                     ],
                     "reasoning_effort": "low",
-                    "max_completion_tokens": 1500,
+                    "max_completion_tokens": 1024,
                 },
                 timeout=18,
             )
@@ -392,27 +439,6 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                 return _parse_fact_array(content)
         except Exception as e:
             app.logger.warning("Groq memory extraction skipped: %s", e)
-
-    if gemini_key:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-            resp = requests.post(
-                url,
-                headers={"x-goog-api-key": gemini_key},
-                json={
-                    "system_instruction": {"parts": [{"text": MEMORY_EXTRACT_PROMPT}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
-                },
-                timeout=18,
-            )
-            if resp.ok:
-                data = _safe_json(resp)
-                cands = data.get("candidates") or []
-                parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
-                content = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought"))
-                return _parse_fact_array(content)
-        except Exception as e:
-            app.logger.warning("Gemini memory extraction skipped: %s", e)
 
     return []
 
@@ -598,6 +624,101 @@ LOCAL_CALC_TOOL = {
 }
 
 
+# ---------- Auto-Continuation Helpers ----------
+def _groq_continue_if_truncated(headers, text, finish_reason, max_tokens):
+    full_text = text or ""
+    if finish_reason != "length" or not full_text.strip():
+        return full_text
+
+    for _ in range(2):
+        tail = full_text[-1800:]
+        payload = {
+            "model": GROQ_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are continuing a Markdown response that was cut off by the token limit. "
+                        "Continue directly from the EXACT next character right after the excerpt. "
+                        "Do NOT repeat any text already written, do NOT add an intro, and keep table columns aligned."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Continue immediately after this tail:\n\n{tail}",
+                },
+            ],
+            "reasoning_effort": "low",
+            "max_completion_tokens": min(max_tokens, 3072),
+        }
+        try:
+            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=60)
+        except requests.RequestException:
+            return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+        if not resp.ok:
+            app.logger.warning("Groq continuation failed (%s)", resp.status_code)
+            return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+        data = _safe_json(resp)
+        choices = data.get("choices") or []
+        if not choices:
+            break
+        addition = (choices[0].get("message") or {}).get("content") or ""
+        if not addition.strip():
+            break
+        full_text = _stitch_continuation(full_text, addition)
+        if choices[0].get("finish_reason") != "length":
+            return full_text
+
+    return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+
+def _gemini_continue_if_truncated(url, headers, text, finish_reason):
+    full_text = text or ""
+    if finish_reason != "MAX_TOKENS" or not full_text.strip():
+        return full_text
+
+    for _ in range(2):
+        tail = full_text[-1800:]
+        payload = {
+            "system_instruction": {
+                "parts": [{
+                    "text": (
+                        "Continue the cut-off Markdown response from the EXACT next character. "
+                        "Do NOT repeat prior text, do NOT add an intro, and preserve table formatting."
+                    )
+                }]
+            },
+            "contents": [{"role": "user", "parts": [{"text": f"Continue immediately after this tail:\n\n{tail}"}]}],
+            "generationConfig": {"maxOutputTokens": GEMINI_MAX_TOKENS},
+        }
+        try:
+            resp = requests.post(url, json=payload, headers=headers, timeout=60)
+        except requests.RequestException:
+            return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+        if not resp.ok:
+            app.logger.warning("Gemini continuation failed (%s)", resp.status_code)
+            return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+        data = _safe_json(resp)
+        cands = data.get("candidates") or []
+        parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+        addition = "".join(
+            p.get("text", "")
+            for p in parts
+            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+        )
+        if not addition.strip():
+            break
+        full_text = _stitch_continuation(full_text, addition)
+        if (cands[0].get("finishReason") if cands else None) != "MAX_TOKENS":
+            return full_text
+
+    return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
+
+
 # ---------- Routes ----------
 @app.route("/")
 def index():
@@ -612,6 +733,8 @@ def healthz():
         "memory": True,
         "gemini_model": GEMINI_MODEL,
         "groq_model": GROQ_MODEL,
+        "groq_max_tokens": GROQ_MAX_TOKENS,
+        "gemini_max_tokens": GEMINI_MAX_TOKENS,
         "time": datetime.now(timezone.utc).isoformat(),
     })
 
@@ -770,7 +893,7 @@ def chat():
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
 
-    use_gemini = bool(att_parts) or body.get("modelName") == "Omini"
+    use_gemini = bool(att_parts) or body.get("modelName") in ("Omni", "Omini")
     used_model = GEMINI_MODEL if use_gemini else GROQ_MODEL
 
     try:
@@ -803,6 +926,7 @@ def chat():
     return jsonify({"reply": reply, "usedModel": used_model})
 
 
+# ---------- Model Callers ----------
 def call_gemini(key, prompt, messages, att_parts=None):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     headers = {"x-goog-api-key": key}
@@ -824,6 +948,7 @@ def call_gemini(key, prompt, messages, att_parts=None):
         payload = {
             "system_instruction": {"parts": [{"text": prompt}]},
             "contents": contents,
+            "generationConfig": {"maxOutputTokens": GEMINI_MAX_TOKENS},
         }
         if tools:
             payload["tools"] = tools
@@ -854,37 +979,40 @@ def call_gemini(key, prompt, messages, att_parts=None):
         for p in parts
         if isinstance(p, dict) and p.get("text") and not p.get("thought")
     )
+    finish_reason = cands[0].get("finishReason") if cands else None
+    text = _gemini_continue_if_truncated(url, headers, text, finish_reason)
     return (text or "No response generated.") + note
 
 
-def _run_groq_local_calc(headers, base_messages, effort):
+def _run_groq_local_calc(headers, base_messages, effort, max_tokens):
     convo = list(base_messages)
     last_resp = None
-    for _ in range(5):
+    for _ in range(8):
         payload = {
             "model": GROQ_MODEL,
             "messages": convo,
             "tools": [LOCAL_CALC_TOOL],
             "tool_choice": "auto",
             "reasoning_effort": effort,
+            "max_completion_tokens": max_tokens,
         }
         try:
-            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=45)
+            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=60)
         except requests.Timeout:
             raise UpstreamError("The server took too long to calculate. Please try again.", 504)
         except requests.RequestException:
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
         last_resp = resp
         if not resp.ok:
-            return None, resp
+            return None, resp, None
         data = _safe_json(resp)
         choices = data.get("choices") or []
         if not choices:
-            return None, resp
+            return None, resp, None
         msg = choices[0].get("message") or {}
         tool_calls = msg.get("tool_calls") or []
         if not tool_calls:
-            return (msg.get("content") or ""), resp
+            return (msg.get("content") or ""), resp, choices[0].get("finish_reason")
         convo.append({
             "role": "assistant",
             "content": msg.get("content"),
@@ -906,7 +1034,27 @@ def _run_groq_local_calc(headers, base_messages, effort):
                 "name": fn.get("name", "calculate"),
                 "content": json.dumps(result),
             })
-    return None, last_resp
+
+    # Loop exhausted after tool calls: force one final tool-free wrap-up using computed results
+    final_payload = {
+        "model": GROQ_MODEL,
+        "messages": convo + [{
+            "role": "user",
+            "content": "Write the final complete response now using the exact tool results above.",
+        }],
+        "reasoning_effort": effort,
+        "max_completion_tokens": max_tokens,
+    }
+    try:
+        final_resp = requests.post(GROQ_URL, headers=headers, json=final_payload, timeout=60)
+    except requests.RequestException:
+        return None, last_resp, None
+    if not final_resp.ok:
+        return None, final_resp, None
+    f_choices = _safe_json(final_resp).get("choices") or []
+    if not f_choices:
+        return None, final_resp, None
+    return ((f_choices[0].get("message") or {}).get("content") or ""), final_resp, f_choices[0].get("finish_reason")
 
 
 def call_groq(key, prompt, messages, effort="medium"):
@@ -916,11 +1064,12 @@ def call_groq(key, prompt, messages, effort="medium"):
          "content": m.get("content", "")} for m in messages
     ]
 
-    def _post(tools):
+    def _post(tools, max_tokens=GROQ_MAX_TOKENS):
         payload = {
             "model": GROQ_MODEL,
             "messages": base_messages,
             "reasoning_effort": effort,
+            "max_completion_tokens": max_tokens,
         }
         if tools:
             payload["tools"] = tools
@@ -933,25 +1082,33 @@ def call_groq(key, prompt, messages, effort="medium"):
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
-    resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}])
+    active_max = GROQ_MAX_TOKENS
+    resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max)
+    if resp.status_code == 413:
+        active_max = min(active_max, 2048)
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Live search hit its limit, so check any current figures.)*"
-        resp = _post([{"type": "code_interpreter"}])
+        resp = _post([{"type": "code_interpreter"}], active_max)
+    if resp.status_code == 413:
+        active_max = min(active_max, 2048)
     if resp.status_code in (400, 413, 429):
-        local_reply, local_resp = _run_groq_local_calc(headers, base_messages, effort)
-        if local_reply is not None:
+        local_reply, local_resp, local_finish = _run_groq_local_calc(headers, base_messages, effort, active_max)
+        if local_reply and local_reply.strip():
+            local_reply = _groq_continue_if_truncated(headers, local_reply, local_finish, active_max)
             return local_reply + note
         if local_resp is not None:
             resp = local_resp
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Live search and Python verification hit their limit — double-check any figures.)*"
-        resp = _post(None)
+        resp = _post(None, min(active_max, 2048) if resp.status_code == 413 else active_max)
 
     result = _safe_json(resp)
     if not resp.ok:
         raise _friendly_upstream_error(resp, result, "Libra is temporarily busy. Please try again shortly.")
     choices = result.get("choices") or []
     reply = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
+    finish_reason = choices[0].get("finish_reason") if choices else None
+    reply = _groq_continue_if_truncated(headers, reply, finish_reason, active_max)
     return reply + note
 
 

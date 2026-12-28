@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="libra-build" content="2026-12-28-2145">
 <title>Libra</title>
+  <link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Libra">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='11' fill='%23000000'/%3E%3Cpath d='M24 9V38M14 38H34' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='15' r='3' fill='%23F5F3FF'/%3E%3Cpath d='M8 15H40' stroke='%23C084FC' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M8 15L4 26M8 15L12 26M4 26C4 30 6 31 8 31C10 31 12 30 12 26Z' stroke='%238B5CF6' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M40 15L36 26M40 15L44 26M36 26C36 30 38 31 40 31C42 31 44 30 44 26Z' stroke='%23EC4899' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -532,6 +539,10 @@ textarea#inp::placeholder{color:rgba(196,192,222,.78)}
     <button class="navitem" type="button" id="navPricing">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
       Plans &amp; Pricing <span class="up-pill">Free</span>
+    </button>
+    <button class="navitem hidden" type="button" id="navInstall">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Install Libra app
     </button>
   </div>
   <div class="lbl"><span id="histHeading">Recent chats</span><span class="lbl-cnt" id="chatCnt">0</span></div>
@@ -2145,6 +2156,43 @@ if (!hasAuthHint) {
   applyTheme(savedTheme); document.documentElement.style.setProperty("--tilt", "-5deg");
   renderHist(); setGreeting();
 }
+/* ---------- Installable PWA (Service Worker + Smart Install Button) ---------- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+let deferredInstallPrompt = null;
+const installBtn = $("navInstall");
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+if (installBtn && !isStandalone) {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.classList.remove("hidden");
+  });
+
+  if (isIos) installBtn.classList.remove("hidden");
+
+  installBtn.onclick = async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (choice && choice.outcome === "accepted") installBtn.classList.add("hidden");
+    } else if (isIos) {
+      alert('To install Libra on iPhone/iPad:\n1. Tap the Share icon at the bottom of Safari\n2. Tap "Add to Home Screen"\n3. Tap "Add"');
+    }
+  };
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installBtn.classList.add("hidden");
+  });
+}  
 </script>
 </body>
 </html>

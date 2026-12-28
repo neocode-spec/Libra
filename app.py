@@ -5,7 +5,7 @@ Environment variables (set in Render, never in code):
   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY,
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
 Optional:
-  TAVILY_API_KEY (enables live Tavily search for Omni Ultra & Web toggle)
+  TAVILY_API_KEY (enables live Tavily web search for Web toggle & Omni Ultra)
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
   GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
   GEMINI_MAX_TOKENS (default 16384)
@@ -39,6 +39,7 @@ MAX_FACT_LENGTH = 220
 MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
+# Free-tier Groq counts input + max_completion_tokens toward its 8,000 TPM cap.
 GROQ_MAX_TOKENS = max(1024, int(os.environ.get("GROQ_MAX_TOKENS", "4096")))
 GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
 
@@ -68,7 +69,7 @@ Math & Financial Accuracy (MANDATORY):
 
 Principles:
 - Never fabricate statistics, sources or events. If uncertain, say so.
-- Use live search or supplied web results for anything time-sensitive, including prices and exchange rates, and give the date of any rate you use.
+- When live web results or web search are enabled, ground time-sensitive facts (prices, exchange rates, news) in them and state the date of any rate you use.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, and pair criticism with a way forward.
 - Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
@@ -291,6 +292,44 @@ def _stitch_continuation(existing, addition):
     return existing + addition
 
 
+def _merge_sources(list_a, list_b, limit=8):
+    merged = []
+    seen = set()
+    for src in (list_a or []) + (list_b or []):
+        if not isinstance(src, dict):
+            continue
+        url = str(src.get("url") or "").strip()
+        if not url.startswith(("https://", "http://")):
+            continue
+        key = url.rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        title = str(src.get("title") or url).strip()[:100]
+        merged.append({"title": title, "url": url})
+        if len(merged) >= limit:
+            break
+    return merged
+
+
+def _extract_gemini_sources(data):
+    cands = data.get("candidates") or []
+    if not cands:
+        return []
+    gm = cands[0].get("groundingMetadata") or {}
+    chunks = gm.get("groundingChunks") or []
+    out = []
+    for ch in chunks:
+        if not isinstance(ch, dict):
+            continue
+        web = ch.get("web") or {}
+        url = str(web.get("uri") or "").strip()
+        if url.startswith(("https://", "http://")):
+            title = str(web.get("title") or url).strip()[:100]
+            out.append({"title": title, "url": url})
+    return _merge_sources(out, [], limit=8)
+
+
 # ---------- Tavily Live Web Search ----------
 def search_tavily(query, tavily_key, advanced=False, max_results=6):
     q = (query or "").strip()[:380]
@@ -328,9 +367,9 @@ def search_tavily(query, tavily_key, advanced=False, max_results=6):
             url = str(r.get("url") or "").strip()
             snippet = re.sub(r"\s+", " ", str(r.get("content") or "")).strip()[:420]
             lines.append(f"[{idx}] {title} ({url})\n{snippet}")
-            if url:
+            if url.startswith(("https://", "http://")):
                 sources.append({"title": title, "url": url})
-        return "\n".join(lines), sources
+        return "\n".join(lines), _merge_sources(sources, [], limit=max_results)
     except Exception as e:
         app.logger.warning("Tavily search skipped: %s", e)
         return "", []
@@ -786,6 +825,7 @@ def healthz():
         "status": "ok",
         "vision": True,
         "memory": True,
+        "web_toggle": True,
         "tavily": bool(os.environ.get("TAVILY_API_KEY")),
         "gemini_model": GEMINI_MODEL,
         "groq_model": GROQ_MODEL,
@@ -905,6 +945,9 @@ def chat():
     tier = _normalize_tier(body.get("modelName"))
     web_requested = bool(body.get("web"))
 
+    # Strict Web button control for Omni & Omni+; Omni Ultra always keeps live web enabled.
+    web_enabled = web_requested or (tier == "Omni Ultra")
+
     try:
         att_parts, att_names = _prepare_attachments(body.get("attachments"))
     except ValueError as e:
@@ -954,9 +997,9 @@ def chat():
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
     tavily_key = os.environ.get("TAVILY_API_KEY")
 
-    # Step 1: Tavily live web search for Omni Ultra (always) or when Web toggle is enabled
+    # Step 1: Tavily live web search (only when Web button is ON or Omni Ultra)
     tavily_block, tavily_sources = "", []
-    if tavily_key and last_user_msg and (tier == "Omni Ultra" or web_requested):
+    if web_enabled and tavily_key and last_user_msg:
         tavily_block, tavily_sources = search_tavily(
             last_user_msg,
             tavily_key,
@@ -967,6 +1010,7 @@ def chat():
             prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these web facts."
 
     used_model = GROQ_MODEL
+    gemini_sources = []
 
     try:
         # Tier 3: Omni Ultra = Tavily + Groq GPT-120b independent pass -> Gemini Helium final audit & synthesis
@@ -982,11 +1026,13 @@ def chat():
                         + "\n\n[Internal draft pass: Give concise bullet points, blind spots, and Python-verified numbers. "
                         "A senior synthesis model will audit and polish this into the final user reply.]"
                     )
+                    # Skip duplicate browser_search inside Groq draft if Tavily already pulled live results
                     groq_draft = call_groq(
                         groq_key,
                         draft_prompt,
                         messages[-8:],
                         effort="high" if effort == "high" else "medium",
+                        use_web=(not bool(tavily_sources)),
                         max_tokens_override=min(GROQ_MAX_TOKENS, 3072),
                         timeout_override=45,
                     )
@@ -1002,7 +1048,13 @@ def chat():
                         "fix any errors, and deliver one authoritative, complete final answer.]\n"
                         + groq_draft[:12000]
                     )
-                reply = call_gemini(gemini_key, synth_prompt, messages, att_parts=att_parts)
+                reply, gemini_sources = call_gemini(
+                    gemini_key,
+                    synth_prompt,
+                    messages,
+                    att_parts=att_parts,
+                    use_web=True,
+                )
                 engines = [GEMINI_MODEL]
                 if groq_draft:
                     engines.append(GROQ_MODEL)
@@ -1010,7 +1062,7 @@ def chat():
                     engines.append("tavily")
                 used_model = " + ".join(engines)
             else:
-                reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high")
+                reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high", use_web=True)
                 used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
 
         # Tier 1: Omni (or any attached image/document) = Gemini Helium
@@ -1018,7 +1070,13 @@ def chat():
             if not gemini_key:
                 app.logger.error("GEMINI_API_KEY missing")
                 return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
-            reply = call_gemini(gemini_key, prompt, messages, att_parts=att_parts)
+            reply, gemini_sources = call_gemini(
+                gemini_key,
+                prompt,
+                messages,
+                att_parts=att_parts,
+                use_web=web_enabled,
+            )
             used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
 
         # Tier 2: Omni+ = Groq GPT-120b
@@ -1026,13 +1084,20 @@ def chat():
             if not groq_key:
                 app.logger.error("GROQ_API_KEY missing")
                 return jsonify({"error": "Chat engine is not configured yet on the server."}), 500
-            reply = call_groq(groq_key, prompt, messages, effort=effort)
+            reply = call_groq(
+                groq_key,
+                prompt,
+                messages,
+                effort=effort,
+                use_web=(web_enabled and not bool(tavily_sources)),
+            )
             used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
 
     except UpstreamError as e:
         return jsonify({"error": e.message}), e.status_code
 
     reply = _clean_reply(reply, last_user_msg) or "No response generated. Please try again."
+    merged_sources = _merge_sources(tavily_sources, gemini_sources, limit=8) if web_enabled else []
 
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
 
@@ -1048,13 +1113,14 @@ def chat():
         "reply": reply,
         "usedModel": used_model,
         "tier": tier,
+        "webUsed": web_enabled,
         "tavilyUsed": bool(tavily_sources),
-        "sources": tavily_sources[:6],
+        "sources": merged_sources,
     })
 
 
 # ---------- Model Callers ----------
-def call_gemini(key, prompt, messages, att_parts=None):
+def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     headers = {"x-goog-api-key": key}
     contents = [
@@ -1087,12 +1153,16 @@ def call_gemini(key, prompt, messages, att_parts=None):
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
-    resp = _post([{"google_search": {}}, {"code_execution": {}}])
-    if resp.status_code in (400, 413, 429):
-        note = "\n\n*(Live search was temporarily unavailable, so check any current figures.)*"
+    if use_web:
+        resp = _post([{"google_search": {}}, {"code_execution": {}}])
+        if resp.status_code in (400, 413, 429):
+            note = "\n\n*(Live search was temporarily unavailable, so check any current figures.)*"
+            resp = _post([{"code_execution": {}}])
+    else:
         resp = _post([{"code_execution": {}}])
+
     if resp.status_code in (400, 413, 429):
-        note = "\n\n*(Live search and Python verification were temporarily unavailable — double-check figures.)*"
+        note = "\n\n*(Python verification was temporarily unavailable — double-check figures.)*"
         resp = _post(None)
 
     data = _safe_json(resp)
@@ -1108,7 +1178,8 @@ def call_gemini(key, prompt, messages, att_parts=None):
     )
     finish_reason = cands[0].get("finishReason") if cands else None
     text = _gemini_continue_if_truncated(url, headers, text, finish_reason)
-    return (text or "No response generated.") + note
+    sources = _extract_gemini_sources(data) if use_web else []
+    return (text or "No response generated.") + note, sources
 
 
 def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout=60):
@@ -1183,7 +1254,7 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout
     return ((f_choices[0].get("message") or {}).get("content") or ""), final_resp, f_choices[0].get("finish_reason")
 
 
-def call_groq(key, prompt, messages, effort="medium", max_tokens_override=None, timeout_override=None):
+def call_groq(key, prompt, messages, effort="medium", use_web=False, max_tokens_override=None, timeout_override=None):
     headers = {"Authorization": f"Bearer {key}"}
     base_messages = [{"role": "system", "content": prompt}] + [
         {"role": "user" if m.get("role") == "user" else "assistant",
@@ -1210,12 +1281,16 @@ def call_groq(key, prompt, messages, effort="medium", max_tokens_override=None, 
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
 
     note = ""
-    resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max)
-    if resp.status_code == 413:
-        active_max = min(active_max, 2048)
-    if resp.status_code in (400, 413, 429):
-        note = "\n\n*(Live search hit its limit, so check any current figures.)*"
+    if use_web:
+        resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max)
+        if resp.status_code == 413:
+            active_max = min(active_max, 2048)
+        if resp.status_code in (400, 413, 429):
+            note = "\n\n*(Live search hit its limit, so check any current figures.)*"
+            resp = _post([{"type": "code_interpreter"}], active_max)
+    else:
         resp = _post([{"type": "code_interpreter"}], active_max)
+
     if resp.status_code == 413:
         active_max = min(active_max, 2048)
     if resp.status_code in (400, 413, 429):
@@ -1226,7 +1301,7 @@ def call_groq(key, prompt, messages, effort="medium", max_tokens_override=None, 
         if local_resp is not None:
             resp = local_resp
     if resp.status_code in (400, 413, 429):
-        note = "\n\n*(Live search and Python verification hit their limit — double-check any figures.)*"
+        note = "\n\n*(Python verification hit its limit — double-check any figures.)*"
         resp = _post(None, min(active_max, 2048) if resp.status_code == 413 else active_max)
 
     result = _safe_json(resp)

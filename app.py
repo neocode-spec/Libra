@@ -5,7 +5,7 @@ Environment variables (set in Render, never in code):
   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY,
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
 Optional:
-  TAVILY_API_KEY (enables live Tavily web search for Web toggle & Omni Ultra)
+  TAVILY_API_KEY (enables live Tavily web search for Web toggle, Auto-Web & Omni Ultra)
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
   GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
   GEMINI_MAX_TOKENS (default 16384)
@@ -69,7 +69,7 @@ Math & Financial Accuracy (MANDATORY):
 
 Principles:
 - Never fabricate statistics, sources or events. If uncertain, say so.
-- When live web results or web search are enabled, ground time-sensitive facts (prices, exchange rates, news) in them and state the date of any rate you use.
+- Always use the LIVE OFFICIAL REFERENCE FX RATES and live web results supplied in context. Never guess outdated exchange rates like ₦800/$.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, and pair criticism with a way forward.
 - Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
@@ -144,6 +144,15 @@ USER_WANTS_CODE_RE = re.compile(
     r"\b(?:code|script|python|javascript|typescript|html|css|sql|react|flask|api|website|webpage|function|bug|debug|program|regex|json)\b",
     re.IGNORECASE,
 )
+# Automatically trigger live web search when user asks about real-world, time-sensitive facts
+NEEDS_LIVE_WEB_RE = re.compile(
+    r"\b(?:exchange\s+rate|fx|usd|ngn|eur|gbp|dollar|naira|inflation|interest\s+rate|cbn|mpr|t-?bill|"
+    r"treasury|diesel|fuel|petrol|pms|price|prices|cost\s+today|market|ngx|stock|stocks|share|shares|"
+    r"crypto|bitcoin|btc|eth|solana|gold|brent|oil|news|latest|current|currently|today|right\s+now|"
+    r"this\s+week|this\s+month|this\s+year|2025|2026|2027|tax\s+rate|vat|cit|regulation|law|policy|"
+    r"tariff|salary\s+range|benchmark|valuation|exchange|convert\s+.*usd|convert\s+.*dollar)\b",
+    re.IGNORECASE,
+)
 MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")
 JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
 SENSITIVE_FACT_RE = re.compile(
@@ -155,6 +164,9 @@ STOPWORDS = {
     "of", "and", "or", "with", "that", "this", "user", "users", "their", "they",
     "has", "have", "from", "uses", "using", "about",
 }
+
+_FX_CACHE = {"ts": None, "text": ""}
+_FX_LOCK = threading.Lock()
 
 
 def _init_firebase():
@@ -251,6 +263,10 @@ def _normalize_tier(raw_name):
     return "Omni+"
 
 
+def _needs_live_web(text):
+    return bool(NEEDS_LIVE_WEB_RE.search(text or ""))
+
+
 def _sanitize_messages(raw_messages):
     if not isinstance(raw_messages, list):
         return []
@@ -270,7 +286,7 @@ def _friendly_upstream_error(resp, data, fallback_msg):
     raw_err = (data.get("error") or {}).get("message") if isinstance(data.get("error"), dict) else data.get("error")
     app.logger.warning("Upstream error (%s): %s", status, raw_err or fallback_msg)
     if status == 429:
-        return UpstreamError("Libra is handling high demand right now. Please come back in a few minutes.", 429)
+        return UpstreamError("Libra is handling high demand right now. Please retry in a moment.", 429)
     if status == 413:
         return UpstreamError("Your message or attached file is too large. Please try a smaller file or shorter chat.", 413)
     if status >= 500:
@@ -330,6 +346,43 @@ def _extract_gemini_sources(data):
     return _merge_sources(out, [], limit=8)
 
 
+# ---------- Cached Live FX & Date Context (Prevents outdated ₦800/$ guesses) ----------
+def _get_live_fx_context():
+    now = datetime.now(timezone.utc)
+    today_str = now.strftime("%Y-%m-%d")
+    with _FX_LOCK:
+        if _FX_CACHE["ts"] and (now - _FX_CACHE["ts"]).total_seconds() < 1800 and _FX_CACHE["text"]:
+            return _FX_CACHE["text"]
+
+    fx_text = f"Today's date (UTC): {today_str}."
+    try:
+        resp = requests.get("https://open.er-api.com/v6/latest/USD", timeout=4)
+        if resp.ok:
+            rates = _safe_json(resp).get("rates") or {}
+            ngn = rates.get("NGN")
+            eur = rates.get("EUR")
+            gbp = rates.get("GBP")
+            if ngn:
+                parts = [f"1 USD ≈ ₦{float(ngn):,.2f}"]
+                if eur:
+                    parts.append(f"1 EUR ≈ ₦{float(ngn) / float(eur):,.2f}")
+                if gbp:
+                    parts.append(f"1 GBP ≈ ₦{float(ngn) / float(gbp):,.2f}")
+                fx_text = (
+                    f"Today's date (UTC): {today_str}.\n"
+                    f"LIVE OFFICIAL REFERENCE FX RATES (retrieved {today_str}; parallel/BDC street rates in Nigeria may trade slightly higher): "
+                    + " | ".join(parts)
+                    + ". Use these exact current rates — NEVER guess outdated rates like ₦800/$."
+                )
+    except Exception as e:
+        app.logger.warning("FX context refresh skipped: %s", e)
+
+    with _FX_LOCK:
+        _FX_CACHE["ts"] = now
+        _FX_CACHE["text"] = fx_text
+    return fx_text
+
+
 # ---------- Tavily Live Web Search ----------
 def search_tavily(query, tavily_key, advanced=False, max_results=6):
     q = (query or "").strip()[:380]
@@ -356,7 +409,7 @@ def search_tavily(query, tavily_key, advanced=False, max_results=6):
             return "", []
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        lines = [f"LIVE TAVILY WEB RESULTS (retrieved {today}):"]
+        lines = [f"LIVE WEB RESULTS (retrieved {today}):"]
         if data.get("answer"):
             lines.append(f"Summary: {str(data['answer']).strip()[:600]}")
         sources = []
@@ -825,7 +878,9 @@ def healthz():
         "status": "ok",
         "vision": True,
         "memory": True,
-        "web_toggle": True,
+        "live_fx": True,
+        "auto_web": True,
+        "failover": True,
         "tavily": bool(os.environ.get("TAVILY_API_KEY")),
         "gemini_model": GEMINI_MODEL,
         "groq_model": GROQ_MODEL,
@@ -945,9 +1000,6 @@ def chat():
     tier = _normalize_tier(body.get("modelName"))
     web_requested = bool(body.get("web"))
 
-    # Strict Web button control for Omni & Omni+; Omni Ultra always keeps live web enabled.
-    web_enabled = web_requested or (tier == "Omni Ultra")
-
     try:
         att_parts, att_names = _prepare_attachments(body.get("attachments"))
     except ValueError as e:
@@ -986,18 +1038,23 @@ def chat():
                      .eq("username", uid).order("created_at", desc=False).execute()).data or []
     existing_facts = [m["fact"] for m in memories_rows if m.get("fact")]
 
-    prompt = SYSTEM_PROMPT
+    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+
+    # Always inject today's UTC date + live official FX rates (cached 30 min)
+    prompt = SYSTEM_PROMPT + "\n\n" + _get_live_fx_context()
     if existing_facts:
         prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
         prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
 
-    last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    # Auto-enable live web whenever question asks about FX, prices, inflation, news, rates, etc.
+    auto_web = (not web_requested) and (tier != "Omni Ultra") and _needs_live_web(last_user_msg)
+    web_enabled = web_requested or (tier == "Omni Ultra") or auto_web
 
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
     tavily_key = os.environ.get("TAVILY_API_KEY")
 
-    # Step 1: Tavily live web search (only when Web button is ON or Omni Ultra)
+    # Step 1: Tavily live web search (runs for Web toggle, Auto-Web, or Omni Ultra when key is set)
     tavily_block, tavily_sources = "", []
     if web_enabled and tavily_key and last_user_msg:
         tavily_block, tavily_sources = search_tavily(
@@ -1007,10 +1064,11 @@ def chat():
             max_results=6,
         )
         if tavily_block:
-            prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these web facts."
+            prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these live web facts."
 
     used_model = GROQ_MODEL
     gemini_sources = []
+    failover_used = False
 
     try:
         # Tier 3: Omni Ultra = Tavily + Groq GPT-120b independent pass -> Gemini Helium final audit & synthesis
@@ -1026,7 +1084,6 @@ def chat():
                         + "\n\n[Internal draft pass: Give concise bullet points, blind spots, and Python-verified numbers. "
                         "A senior synthesis model will audit and polish this into the final user reply.]"
                     )
-                    # Skip duplicate browser_search inside Groq draft if Tavily already pulled live results
                     groq_draft = call_groq(
                         groq_key,
                         draft_prompt,
@@ -1040,58 +1097,99 @@ def chat():
                     app.logger.warning("Omni Ultra Groq pass skipped: %s", e)
 
             if gemini_key:
-                synth_prompt = prompt
-                if groq_draft:
-                    synth_prompt += (
-                        "\n\n[INDEPENDENT SECOND-MODEL DRAFT FOR AUDIT — DO NOT mention this draft to the user. "
-                        "Re-verify ALL calculations, percentages, and probability sums yourself in Python, "
-                        "fix any errors, and deliver one authoritative, complete final answer.]\n"
-                        + groq_draft[:12000]
+                try:
+                    synth_prompt = prompt
+                    if groq_draft:
+                        synth_prompt += (
+                            "\n\n[INDEPENDENT SECOND-MODEL DRAFT FOR AUDIT — DO NOT mention this draft to the user. "
+                            "Re-verify ALL calculations, percentages, and probability sums yourself in Python, "
+                            "fix any errors, and deliver one authoritative, complete final answer.]\n"
+                            + groq_draft[:12000]
+                        )
+                    reply, gemini_sources = call_gemini(
+                        gemini_key,
+                        synth_prompt,
+                        messages,
+                        att_parts=att_parts,
+                        use_web=True,
                     )
-                reply, gemini_sources = call_gemini(
-                    gemini_key,
-                    synth_prompt,
-                    messages,
-                    att_parts=att_parts,
-                    use_web=True,
-                )
-                engines = [GEMINI_MODEL]
-                if groq_draft:
-                    engines.append(GROQ_MODEL)
-                if tavily_sources:
-                    engines.append("tavily")
-                used_model = " + ".join(engines)
+                    engines = [GEMINI_MODEL]
+                    if groq_draft:
+                        engines.append(GROQ_MODEL)
+                    if tavily_sources:
+                        engines.append("tavily")
+                    used_model = " + ".join(engines)
+                except UpstreamError as e:
+                    has_binary = any("inline_data" in p for p in att_parts)
+                    if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
+                        app.logger.warning("Omni Ultra Gemini failover -> Groq (%s)", e.status_code)
+                        failover_used = True
+                        reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high", use_web=(not bool(tavily_sources)))
+                        used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+                    else:
+                        raise
             else:
                 reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high", use_web=True)
                 used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
 
-        # Tier 1: Omni (or any attached image/document) = Gemini Helium
+        # Tier 1: Omni (or any attached image/document) — silent failover to Groq if text-only
         elif tier == "Omni" or att_parts:
             if not gemini_key:
-                app.logger.error("GEMINI_API_KEY missing")
-                return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
-            reply, gemini_sources = call_gemini(
-                gemini_key,
-                prompt,
-                messages,
-                att_parts=att_parts,
-                use_web=web_enabled,
-            )
-            used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
+                if not att_parts and groq_key:
+                    failover_used = True
+                    reply = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                    used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+                else:
+                    return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
+            else:
+                try:
+                    reply, gemini_sources = call_gemini(
+                        gemini_key,
+                        prompt,
+                        messages,
+                        att_parts=att_parts,
+                        use_web=web_enabled,
+                    )
+                    used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
+                except UpstreamError as e:
+                    has_binary = any("inline_data" in p for p in att_parts)
+                    if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
+                        app.logger.warning("Omni failover -> Omni+ (%s)", e.status_code)
+                        failover_used = True
+                        reply = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                        used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+                    else:
+                        raise
 
-        # Tier 2: Omni+ = Groq GPT-120b
+        # Tier 2: Omni+ — silent failover to Gemini if Groq rate-limits or hiccups
         else:
-            if not groq_key:
-                app.logger.error("GROQ_API_KEY missing")
+            if not groq_key and not gemini_key:
                 return jsonify({"error": "Chat engine is not configured yet on the server."}), 500
-            reply = call_groq(
-                groq_key,
-                prompt,
-                messages,
-                effort=effort,
-                use_web=(web_enabled and not bool(tavily_sources)),
-            )
-            used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+            try:
+                if not groq_key:
+                    raise UpstreamError("Primary engine unavailable.", 503)
+                reply = call_groq(
+                    groq_key,
+                    prompt,
+                    messages,
+                    effort=effort,
+                    use_web=(web_enabled and not bool(tavily_sources)),
+                )
+                used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
+            except UpstreamError as e:
+                if gemini_key and e.status_code in (429, 502, 503, 504):
+                    app.logger.warning("Omni+ failover -> Omni (%s)", e.status_code)
+                    failover_used = True
+                    reply, gemini_sources = call_gemini(
+                        gemini_key,
+                        prompt,
+                        messages,
+                        att_parts=None,
+                        use_web=web_enabled,
+                    )
+                    used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
+                else:
+                    raise
 
     except UpstreamError as e:
         return jsonify({"error": e.message}), e.status_code
@@ -1114,7 +1212,9 @@ def chat():
         "usedModel": used_model,
         "tier": tier,
         "webUsed": web_enabled,
+        "autoWeb": auto_web,
         "tavilyUsed": bool(tavily_sources),
+        "failover": failover_used,
         "sources": merged_sources,
     })
 

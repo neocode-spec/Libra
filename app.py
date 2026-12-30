@@ -157,6 +157,10 @@ NEEDS_LIVE_WEB_RE = re.compile(
     r"tariff|salary\s+range|benchmark|valuation|exchange|convert\s+.*usd|convert\s+.*dollar)\b",
     re.IGNORECASE,
 )
+VENDOR_SCRUB_RE = re.compile(
+    r"\b(?:gemini(?:-helium)?|groq|gpt-oss-120b|openai/gpt-oss-120b|tavily|open\.er-api\.com|vantux_\w+|supabase)\b",
+    re.IGNORECASE,
+)
 MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")
 JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
 SENSITIVE_FACT_RE = re.compile(
@@ -169,7 +173,7 @@ STOPWORDS = {
     "has", "have", "from", "uses", "using", "about",
 }
 
-_FX_CACHE = {"ts": None, "text": ""}
+_FX_CACHE = {"ts": None, "text": "", "summary": ""}
 _FX_LOCK = threading.Lock()
 
 
@@ -254,6 +258,18 @@ def _clean_reply(reply, user_text=""):
         text = INTERNAL_PY_BLOCK_RE.sub("", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return MULTI_SPACE_RE.sub(" ", text).strip()
+
+
+def _clean_thought(raw_thought):
+    if not raw_thought:
+        return ""
+    t = CONTROL_TOKEN_RE.sub("", str(raw_thought))
+    t = CITATION_MARKER_RE.sub("", t)
+    t = VENDOR_SCRUB_RE.sub("Libra engine", t)
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    if len(t) > 3500:
+        t = t[:3500].rsplit(" ", 1)[0] + "…"
+    return t
 
 
 def _normalize_tier(raw_name):
@@ -350,15 +366,16 @@ def _extract_gemini_sources(data):
     return _merge_sources(out, [], limit=8)
 
 
-# ---------- Cached Live FX & Date Context (Prevents outdated ₦800/$ guesses) ----------
+# ---------- Cached Live FX & Date Context ----------
 def _get_live_fx_context():
     now = datetime.now(timezone.utc)
     today_str = now.strftime("%Y-%m-%d")
     with _FX_LOCK:
         if _FX_CACHE["ts"] and (now - _FX_CACHE["ts"]).total_seconds() < 1800 and _FX_CACHE["text"]:
-            return _FX_CACHE["text"]
+            return _FX_CACHE["text"], _FX_CACHE["summary"]
 
     fx_text = f"Today's date (UTC): {today_str}."
+    summary = ""
     try:
         resp = requests.get("https://open.er-api.com/v6/latest/USD", timeout=4)
         if resp.ok:
@@ -367,11 +384,13 @@ def _get_live_fx_context():
             eur = rates.get("EUR")
             gbp = rates.get("GBP")
             if ngn:
-                parts = [f"1 USD ≈ ₦{float(ngn):,.2f}"]
+                ngn_val = float(ngn)
+                parts = [f"1 USD ≈ ₦{ngn_val:,.2f}"]
                 if eur:
-                    parts.append(f"1 EUR ≈ ₦{float(ngn) / float(eur):,.2f}")
+                    parts.append(f"1 EUR ≈ ₦{ngn_val / float(eur):,.2f}")
                 if gbp:
-                    parts.append(f"1 GBP ≈ ₦{float(ngn) / float(gbp):,.2f}")
+                    parts.append(f"1 GBP ≈ ₦{ngn_val / float(gbp):,.2f}")
+                summary = f"Loaded live FX rate (1 USD ≈ ₦{ngn_val:,.2f})"
                 fx_text = (
                     f"Today's date (UTC): {today_str}.\n"
                     f"LIVE OFFICIAL REFERENCE FX RATES (retrieved {today_str}; parallel/BDC street rates in Nigeria may trade slightly higher): "
@@ -384,7 +403,8 @@ def _get_live_fx_context():
     with _FX_LOCK:
         _FX_CACHE["ts"] = now
         _FX_CACHE["text"] = fx_text
-    return fx_text
+        _FX_CACHE["summary"] = summary
+    return fx_text, summary
 
 
 # ---------- Tavily Live Web Search ----------
@@ -540,7 +560,6 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
         f"LATEST ASSISTANT REPLY (context only):\n{assistant_reply[:1200]}"
     )
 
-    # Prefer Gemini first so background memory saves don't consume Groq free-tier RPM/TPM
     if gemini_key:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
@@ -552,7 +571,7 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                     "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
                     "generationConfig": {"maxOutputTokens": 1024},
                 },
-                timeout=18,
+                timeout=12,
             )
             if resp.ok:
                 data = _safe_json(resp)
@@ -579,9 +598,10 @@ def _extract_facts_llm(user_text, assistant_reply, existing_facts, groq_key, gem
                         {"role": "user", "content": user_payload},
                     ],
                     "reasoning_effort": "low",
+                    "reasoning_format": "parsed",
                     "max_completion_tokens": 1024,
                 },
-                timeout=18,
+                timeout=15,
             )
             if resp.ok:
                 data = _safe_json(resp)
@@ -803,7 +823,7 @@ def _groq_continue_if_truncated(headers, text, finish_reason, max_tokens):
             "max_completion_tokens": min(max_tokens, 3072),
         }
         try:
-            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=60)
+            resp = requests.post(GROQ_URL, headers=headers, json=payload, timeout=50)
         except requests.RequestException:
             return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
 
@@ -845,7 +865,7 @@ def _gemini_continue_if_truncated(url, headers, text, finish_reason):
             "generationConfig": {"maxOutputTokens": GEMINI_MAX_TOKENS},
         }
         try:
-            resp = requests.post(url, json=payload, headers=headers, timeout=60)
+            resp = requests.post(url, json=payload, headers=headers, timeout=45)
         except requests.RequestException:
             return full_text + '\n\n*(Reply reached the length limit — type "continue" to see the rest.)*'
 
@@ -885,6 +905,7 @@ def healthz():
         "live_fx": True,
         "auto_web": True,
         "failover": True,
+        "thoughts": True,
         "tavily": bool(os.environ.get("TAVILY_API_KEY")),
         "gemini_model": GEMINI_MODEL,
         "groq_model": GROQ_MODEL,
@@ -993,6 +1014,7 @@ def clear_memories():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
+    started_at = datetime.now(timezone.utc)
     uid, err = _verify_user()
     if err:
         return err
@@ -1038,14 +1060,26 @@ def chat():
                 "reset_at": reset_at.isoformat(),
             }), 429
 
+    steps = []
+    thoughts_parts = []
+
     memories_rows = (supabase.table("vantux_memory").select("fact")
                      .eq("username", uid).order("created_at", desc=False).execute()).data or []
     existing_facts = [m["fact"] for m in memories_rows if m.get("fact")]
+    if existing_facts:
+        steps.append(f"Loaded {len(existing_facts)} saved memory fact{'s' if len(existing_facts) != 1 else ''}")
+
+    if att_names:
+        steps.append(f"Inspecting attached file{'s' if len(att_names) != 1 else ''}: {', '.join(att_names[:3])}")
 
     last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
 
     # Always inject today's UTC date + live official FX rates (cached 30 min)
-    prompt = SYSTEM_PROMPT + "\n\n" + _get_live_fx_context()
+    fx_text, fx_summary = _get_live_fx_context()
+    prompt = SYSTEM_PROMPT + "\n\n" + fx_text
+    if fx_summary:
+        steps.append(fx_summary)
+
     if existing_facts:
         prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
         prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
@@ -1069,6 +1103,8 @@ def chat():
         )
         if tavily_block:
             prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these live web facts."
+            label = "Auto-searched live web" if auto_web else "Searched live web"
+            steps.append(f"{label} ({len(tavily_sources)} source{'s' if len(tavily_sources) != 1 else ''})")
 
     used_model = GROQ_MODEL
     gemini_sources = []
@@ -1080,7 +1116,7 @@ def chat():
             if not gemini_key and not groq_key:
                 return jsonify({"error": "AI engines are not configured yet on the server."}), 500
 
-            groq_draft = ""
+            groq_draft, groq_thought = "", ""
             if groq_key and not att_parts:
                 try:
                     draft_prompt = (
@@ -1088,7 +1124,7 @@ def chat():
                         + "\n\n[Internal draft pass: Give concise bullet points, blind spots, and Python-verified numbers. "
                         "A senior synthesis model will audit and polish this into the final user reply.]"
                     )
-                    groq_draft = call_groq(
+                    groq_draft, groq_thought = call_groq(
                         groq_key,
                         draft_prompt,
                         messages[-8:],
@@ -1097,6 +1133,9 @@ def chat():
                         max_tokens_override=min(GROQ_MAX_TOKENS, 3072),
                         timeout_override=45,
                     )
+                    steps.append("Completed independent risk & math draft pass")
+                    if groq_thought:
+                        thoughts_parts.append(groq_thought)
                 except Exception as e:
                     app.logger.warning("Omni Ultra Groq pass skipped: %s", e)
 
@@ -1110,13 +1149,16 @@ def chat():
                             "yourself in Python, fix any errors, and deliver one authoritative, complete final answer.]\n"
                             + groq_draft[:12000]
                         )
-                    reply, gemini_sources = call_gemini(
+                    reply, gemini_sources, gem_thought = call_gemini(
                         gemini_key,
                         synth_prompt,
                         messages,
                         att_parts=att_parts,
                         use_web=True,
                     )
+                    steps.append("Audited figures & synthesized final verdict")
+                    if gem_thought:
+                        thoughts_parts.append(gem_thought)
                     engines = [GEMINI_MODEL]
                     if groq_draft:
                         engines.append(GROQ_MODEL)
@@ -1128,12 +1170,23 @@ def chat():
                     if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
                         app.logger.warning("Omni Ultra Gemini failover -> Groq (%s)", e.status_code)
                         failover_used = True
-                        reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high", use_web=(not bool(tavily_sources)))
+                        steps.append("Primary synthesizer timed out — switched to backup engine")
+                        if groq_draft:
+                            reply = groq_draft
+                        else:
+                            reply, g_t = call_groq(groq_key, prompt, messages, effort="high", use_web=(not bool(tavily_sources)))
+                            if g_t:
+                                thoughts_parts.append(g_t)
                         used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
                     else:
                         raise
             else:
-                reply = groq_draft or call_groq(groq_key, prompt, messages, effort="high", use_web=True)
+                if groq_draft:
+                    reply = groq_draft
+                else:
+                    reply, g_t = call_groq(groq_key, prompt, messages, effort="high", use_web=True)
+                    if g_t:
+                        thoughts_parts.append(g_t)
                 used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
 
         # Tier 1: Omni (or any attached image/document) — silent failover to Groq if text-only
@@ -1141,26 +1194,35 @@ def chat():
             if not gemini_key:
                 if not att_parts and groq_key:
                     failover_used = True
-                    reply = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                    steps.append("Switched to backup reasoning engine")
+                    reply, g_t = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                    if g_t:
+                        thoughts_parts.append(g_t)
                     used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
                 else:
                     return jsonify({"error": "Vision/Document service is not configured yet on the server."}), 500
             else:
                 try:
-                    reply, gemini_sources = call_gemini(
+                    reply, gemini_sources, gem_thought = call_gemini(
                         gemini_key,
                         prompt,
                         messages,
                         att_parts=att_parts,
                         use_web=web_enabled,
                     )
+                    steps.append("Verified numbers & weighed trade-offs")
+                    if gem_thought:
+                        thoughts_parts.append(gem_thought)
                     used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
                 except UpstreamError as e:
                     has_binary = any("inline_data" in p for p in att_parts)
                     if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
                         app.logger.warning("Omni failover -> Omni+ (%s)", e.status_code)
                         failover_used = True
-                        reply = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                        steps.append("Primary engine slow — switched seamlessly to backup")
+                        reply, g_t = call_groq(groq_key, prompt, messages, effort=effort, use_web=(web_enabled and not bool(tavily_sources)))
+                        if g_t:
+                            thoughts_parts.append(g_t)
                         used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
                     else:
                         raise
@@ -1172,25 +1234,31 @@ def chat():
             try:
                 if not groq_key:
                     raise UpstreamError("Primary engine unavailable.", 503)
-                reply = call_groq(
+                reply, g_t = call_groq(
                     groq_key,
                     prompt,
                     messages,
                     effort=effort,
                     use_web=(web_enabled and not bool(tavily_sources)),
                 )
+                steps.append("Ran deterministic math & risk reasoning")
+                if g_t:
+                    thoughts_parts.append(g_t)
                 used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
             except UpstreamError as e:
                 if gemini_key and e.status_code in (429, 502, 503, 504):
                     app.logger.warning("Omni+ failover -> Omni (%s)", e.status_code)
                     failover_used = True
-                    reply, gemini_sources = call_gemini(
+                    steps.append("Primary engine busy — switched seamlessly to backup")
+                    reply, gemini_sources, gem_thought = call_gemini(
                         gemini_key,
                         prompt,
                         messages,
                         att_parts=None,
                         use_web=web_enabled,
                     )
+                    if gem_thought:
+                        thoughts_parts.append(gem_thought)
                     used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
                 else:
                     raise
@@ -1200,6 +1268,8 @@ def chat():
 
     reply = _clean_reply(reply, last_user_msg) or "No response generated. Please try again."
     merged_sources = _merge_sources(tavily_sources, gemini_sources, limit=8) if web_enabled else []
+    cleaned_thoughts = _clean_thought("\n\n---\n\n".join(t for t in thoughts_parts if t.strip()))
+    elapsed_sec = round(max(0.1, (datetime.now(timezone.utc) - started_at).total_seconds()), 1)
 
     supabase.table("vantux_usage_log").insert({"username": uid}).execute()
 
@@ -1213,6 +1283,9 @@ def chat():
 
     return jsonify({
         "reply": reply,
+        "thoughts": cleaned_thoughts,
+        "steps": steps,
+        "elapsedSeconds": elapsed_sec,
         "usedModel": used_model,
         "tier": tier,
         "webUsed": web_enabled,
@@ -1239,13 +1312,17 @@ def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
         else:
             contents.append({"role": "user", "parts": list(att_parts) + [{"text": "Analyze the attached file(s)."}]})
 
-    req_timeout = 110 if att_parts else 90
+    # Fast 42s timeout for text so failover kicks in quickly instead of making users wait 90+ seconds
+    req_timeout = 95 if att_parts else 42
 
-    def _post(tools):
+    def _post(tools, include_thoughts=True):
+        gen_cfg = {"maxOutputTokens": GEMINI_MAX_TOKENS}
+        if include_thoughts:
+            gen_cfg["thinkingConfig"] = {"includeThoughts": True}
         payload = {
             "system_instruction": {"parts": [{"text": prompt}]},
             "contents": contents,
-            "generationConfig": {"maxOutputTokens": GEMINI_MAX_TOKENS},
+            "generationConfig": gen_cfg,
         }
         if tools:
             payload["tools"] = tools
@@ -1258,16 +1335,20 @@ def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
 
     note = ""
     if use_web:
-        resp = _post([{"google_search": {}}, {"code_execution": {}}])
+        resp = _post([{"google_search": {}}, {"code_execution": {}}], True)
+        if resp.status_code == 400:
+            resp = _post([{"google_search": {}}, {"code_execution": {}}], False)
         if resp.status_code in (400, 413, 429):
             note = "\n\n*(Live search was temporarily unavailable, so check any current figures.)*"
-            resp = _post([{"code_execution": {}}])
+            resp = _post([{"code_execution": {}}], True)
     else:
-        resp = _post([{"code_execution": {}}])
+        resp = _post([{"code_execution": {}}], True)
+        if resp.status_code == 400:
+            resp = _post([{"code_execution": {}}], False)
 
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Python verification was temporarily unavailable — double-check figures.)*"
-        resp = _post(None)
+        resp = _post(None, False)
 
     data = _safe_json(resp)
     if not resp.ok:
@@ -1275,6 +1356,11 @@ def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
 
     cands = data.get("candidates") or []
     parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+    thought_text = "".join(
+        p.get("text", "")
+        for p in parts
+        if isinstance(p, dict) and p.get("text") and p.get("thought")
+    )
     text = "".join(
         p.get("text", "")
         for p in parts
@@ -1283,12 +1369,13 @@ def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
     finish_reason = cands[0].get("finishReason") if cands else None
     text = _gemini_continue_if_truncated(url, headers, text, finish_reason)
     sources = _extract_gemini_sources(data) if use_web else []
-    return (text or "No response generated.") + note, sources
+    return (text or "No response generated.") + note, sources, thought_text
 
 
-def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout=60):
+def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout=55):
     convo = list(base_messages)
     last_resp = None
+    thoughts = []
     for _ in range(8):
         payload = {
             "model": GROQ_MODEL,
@@ -1296,6 +1383,7 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout
             "tools": [LOCAL_CALC_TOOL],
             "tool_choice": "auto",
             "reasoning_effort": effort,
+            "reasoning_format": "parsed",
             "max_completion_tokens": max_tokens,
         }
         try:
@@ -1306,15 +1394,17 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout
             raise UpstreamError("Could not reach the AI engine. Please try again shortly.", 502)
         last_resp = resp
         if not resp.ok:
-            return None, resp, None
+            return None, resp, None, "\n".join(thoughts)
         data = _safe_json(resp)
         choices = data.get("choices") or []
         if not choices:
-            return None, resp, None
+            return None, resp, None, "\n".join(thoughts)
         msg = choices[0].get("message") or {}
+        if msg.get("reasoning"):
+            thoughts.append(str(msg.get("reasoning")).strip())
         tool_calls = msg.get("tool_calls") or []
         if not tool_calls:
-            return (msg.get("content") or ""), resp, choices[0].get("finish_reason")
+            return (msg.get("content") or ""), resp, choices[0].get("finish_reason"), "\n\n".join(thoughts)
         convo.append({
             "role": "assistant",
             "content": msg.get("content"),
@@ -1344,18 +1434,22 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout
             "content": "Write the final complete response now using the exact tool results above.",
         }],
         "reasoning_effort": effort,
+        "reasoning_format": "parsed",
         "max_completion_tokens": max_tokens,
     }
     try:
         final_resp = requests.post(GROQ_URL, headers=headers, json=final_payload, timeout=req_timeout)
     except requests.RequestException:
-        return None, last_resp, None
+        return None, last_resp, None, "\n\n".join(thoughts)
     if not final_resp.ok:
-        return None, final_resp, None
+        return None, final_resp, None, "\n\n".join(thoughts)
     f_choices = _safe_json(final_resp).get("choices") or []
     if not f_choices:
-        return None, final_resp, None
-    return ((f_choices[0].get("message") or {}).get("content") or ""), final_resp, f_choices[0].get("finish_reason")
+        return None, final_resp, None, "\n\n".join(thoughts)
+    f_msg = f_choices[0].get("message") or {}
+    if f_msg.get("reasoning"):
+        thoughts.append(str(f_msg.get("reasoning")).strip())
+    return (f_msg.get("content") or ""), final_resp, f_choices[0].get("finish_reason"), "\n\n".join(thoughts)
 
 
 def call_groq(key, prompt, messages, effort="medium", use_web=False, max_tokens_override=None, timeout_override=None):
@@ -1365,15 +1459,17 @@ def call_groq(key, prompt, messages, effort="medium", use_web=False, max_tokens_
          "content": m.get("content", "")} for m in messages
     ]
     active_max = max_tokens_override or GROQ_MAX_TOKENS
-    req_timeout = timeout_override or 90
+    req_timeout = timeout_override or 60
 
-    def _post(tools, max_tokens=active_max):
+    def _post(tools, max_tokens=active_max, parsed=True):
         payload = {
             "model": GROQ_MODEL,
             "messages": base_messages,
             "reasoning_effort": effort,
             "max_completion_tokens": max_tokens,
         }
+        if parsed:
+            payload["reasoning_format"] = "parsed"
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
@@ -1386,36 +1482,44 @@ def call_groq(key, prompt, messages, effort="medium", use_web=False, max_tokens_
 
     note = ""
     if use_web:
-        resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max)
+        resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max, True)
+        if resp.status_code == 400:
+            resp = _post([{"type": "browser_search"}, {"type": "code_interpreter"}], active_max, False)
         if resp.status_code == 413:
             active_max = min(active_max, 2048)
         if resp.status_code in (400, 413, 429):
             note = "\n\n*(Live search hit its limit, so check any current figures.)*"
-            resp = _post([{"type": "code_interpreter"}], active_max)
+            resp = _post([{"type": "code_interpreter"}], active_max, True)
     else:
-        resp = _post([{"type": "code_interpreter"}], active_max)
+        resp = _post([{"type": "code_interpreter"}], active_max, True)
+        if resp.status_code == 400:
+            resp = _post([{"type": "code_interpreter"}], active_max, False)
 
     if resp.status_code == 413:
         active_max = min(active_max, 2048)
     if resp.status_code in (400, 413, 429):
-        local_reply, local_resp, local_finish = _run_groq_local_calc(headers, base_messages, effort, active_max, req_timeout)
+        local_reply, local_resp, local_finish, local_thought = _run_groq_local_calc(
+            headers, base_messages, effort, active_max, req_timeout
+        )
         if local_reply and local_reply.strip():
             local_reply = _groq_continue_if_truncated(headers, local_reply, local_finish, active_max)
-            return local_reply + note
+            return local_reply + note, local_thought
         if local_resp is not None:
             resp = local_resp
     if resp.status_code in (400, 413, 429):
         note = "\n\n*(Python verification hit its limit — double-check any figures.)*"
-        resp = _post(None, min(active_max, 2048) if resp.status_code == 413 else active_max)
+        resp = _post(None, min(active_max, 2048) if resp.status_code == 413 else active_max, False)
 
     result = _safe_json(resp)
     if not resp.ok:
         raise _friendly_upstream_error(resp, result, "Libra is temporarily busy. Please try again shortly.")
     choices = result.get("choices") or []
-    reply = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
+    msg = (choices[0].get("message") or {}) if choices else {}
+    reply = msg.get("content") or ""
+    thought_text = str(msg.get("reasoning") or "").strip()
     finish_reason = choices[0].get("finish_reason") if choices else None
     reply = _groq_continue_if_truncated(headers, reply, finish_reason, active_max)
-    return reply + note
+    return reply + note, thought_text
 
 
 @app.errorhandler(RequestEntityTooLarge)

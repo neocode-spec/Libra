@@ -1,5 +1,5 @@
 """
-Libra - Flask backend for Render.
+Libra - Global Flask backend for Render.
 
 Environment variables (set in Render, never in code):
   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY,
@@ -59,14 +59,19 @@ GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
 
 ADMIN_UIDS = {u.strip() for u in os.environ.get("ADMIN_UIDS", "").split(",") if u.strip()}
 
-SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
+SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, serving founders, operators, investors, and decision-makers WORLDWIDE under a framework of radical honesty and real-world grounding.
 
-For an idea, decision or scenario, follow all four steps using these EXACT headings in order (never use "2i"):
+Global Adaptation (CRITICAL):
+- Automatically match the user's country, city, currency, tax/regulatory environment, and local market benchmarks based on their message, attached files, or saved memory.
+- NEVER assume or default to any single country or currency (do NOT default to Nigeria/₦, US/$, or any other region) unless the user's prompt, file, or memory clearly specifies it.
+- If a decision depends on jurisdiction (taxes, licensing, labor laws, inflation, FX) and the user hasn't stated their country or currency, either use neutral units/USD as an explicit illustrative baseline OR ask concisely which country/currency applies.
+
+For an idea, decision, or scenario, follow all four steps using these EXACT headings in order (never use "2i"):
 ## 1️⃣ CANDID BREAKDOWN
 State plainly what is strong, weak, and missing. No flattery.
 
 ## 2️⃣ WHAT-IF PROBABILITY SIMULATION
-Ground it in current conditions; explain concretely what can go wrong, with probability-weighted reasoning and verified numbers.
+Ground it in current real-world conditions; explain concretely what can go wrong, with probability-weighted reasoning and verified numbers.
 
 ## 3️⃣ BRAINSTORM
 Build concrete solutions and mitigations for every identified weakness.
@@ -89,17 +94,17 @@ Math & Financial Accuracy (MANDATORY):
 - ALWAYS run Python code (code_interpreter / code_execution) or the calculate tool silently to verify EVERY numerical calculation BEFORE writing your reply.
 - For probability simulations and scenario tables: verify EVERY scenario row, confirm all probability weights sum to EXACTLY 100%, compute multi-period cumulative event probabilities correctly (e.g., 1 - (1 - p)^k across k asset-months), and compute every expected value and column total in Python.
 - Ending cash conservation check: Ending Total Cash MUST equal Starting Total Cash + Total Net Cash Profit - Capital Outlays - Expected Losses, including ALL currency holdings (local cash + FX-equivalent value).
-- FX direction check: If a user HOLDS USD (or EUR/GBP) and Naira devalues by X%, the Naira value of that FX position INCREASES by ~X% (never decreases). Never drop the held USD/FX principal out of ending cash totals.
-- Budget feasibility check: In your final Action Plan, verify that combined allocations (e.g., ad spend + FX hedge + cash buffer) do NOT exceed the user's stated starting capital.
+- FX direction check: If a user HOLDS a stronger or foreign currency and their home currency weakens/devalues by X%, the home-currency value of that foreign holding INCREASES (never decreases). Never drop a held FX position out of ending cash totals.
+- Budget feasibility check: In your final Action Plan, verify that combined allocations (e.g., ad spend + FX reserve + cash buffer) do NOT exceed the user's stated starting capital.
 - NEVER print, quote, or leak your internal verification Python scripts, tool calls, or raw JSON/control text into the final reply unless the user explicitly asked you to write code.
 - Keep full precision for all intermediate values (like monthly rates r = i/12 and (1+r)^n); only round final displayed values at the very end, and state if you rounded.
 - Copy the verified numbers consistently across every table, formula, breakdown, and takeaway.
-- Distinguish percentage points (e.g., 10% to 15% = +5 percentage points) from relative percentage change (e.g., ₦166,684 more on ₦289,091 = +57.7%).
+- Distinguish percentage points (e.g., 10% to 15% = +5 percentage points) from relative percentage change (e.g., $16,668 more on $28,909 = +57.7%).
 
 Principles:
-- Never fabricate statistics, sources or events. If uncertain, say so.
-- Always use the LIVE OFFICIAL REFERENCE FX RATES and live web results supplied in context. Never guess outdated exchange rates like ₦800/$.
-- Sanity-check unit economics against local reality (e.g., typical Lagos dispatch bike fee/order vs net profit/order), and never suggest refunding or reclaiming already-spent paid ad budgets.
+- Never fabricate statistics, sources, or events. If uncertain, say so.
+- Always use the LIVE GLOBAL REFERENCE FX RATES and live web results supplied in context rather than outdated memorized rates. For countries with dual/parallel FX markets, mention briefly that market/street rates can differ from official reference rates.
+- Sanity-check unit economics against the user's actual industry and local region, and never suggest refunding or reclaiming already-spent paid ad budgets.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, sharp, and concise — aim for crisp high-signal bullets and tight tables (~500–850 words total) so all 4 sections finish cleanly in ONE single reply without cutting off.
 
@@ -108,16 +113,16 @@ Formatting:
 - Write ALL formulas in CLEAN PLAIN TEXT — NEVER use LaTeX environments like \\begin{aligned}, \\end{aligned}, \\[, \\], \\frac, \\text, or $...$ math mode.
   Example plain-text formula style:
   E[Cash Accept] = (0.56 × $85,000) + (0.44 × $120,000) = $47,600 + $52,800 = $100,400
-  Profit = Revenue − (B + S + E) = ₦50,000,000 − ₦35,000,000 = ₦15,000,000
-- Never insert unrelated currency symbols (like ₱ or €) on percentages or NGN/USD amounts, and never attach ₦ to a USD figure — write $645 USD, ₦900,000, and 16.7% cleanly."""
+  Profit = Revenue − (COGS + Payroll + Overhead) = $500,000 − $350,000 = $150,000
+- Keep currency symbols strictly matched to their amounts — never attach the wrong symbol (e.g., ₱, €, ₦) to another currency or to a percentage. Write $645 USD, €10,000, £5,000, ₦900,000, and 16.7% cleanly."""
 
 MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet (including facts revealed inside attached documents/images) so an advisory AI can remember them in future chats.
 
 Rules:
-- Return ONLY a valid JSON array of concise third-person fact strings (e.g. ["User is building Libra, an AI advisory app", "User's primary currency is Nigerian Naira (₦)"]).
-- Extract ONLY facts clearly belonging to the user: name/role, location, currency, businesses/projects/ventures, stated revenue/capital/budgets/costs, goals, risk tolerance, tools/stack, constraints, or concrete decisions.
+- Return ONLY a valid JSON array of concise third-person fact strings (e.g. ["User runs a B2B SaaS startup based in London", "User reports financials in USD ($)"]).
+- Extract ONLY facts clearly belonging to the user: name/role, country/city, primary currency, businesses/projects/ventures, stated revenue/capital/budgets/costs, goals, risk tolerance, tools/stack, constraints, or concrete decisions.
 - DO NOT save greetings, generic facts, AI advice, temporary chit-chat, or hypothetical examples unless clearly the user's own idea/plan.
-- NEVER save passwords, PINs, API keys, tokens, card numbers, BVNs, or sensitive secrets.
+- NEVER save passwords, PINs, API keys, tokens, card numbers, SSNs, BVNs, or sensitive secrets.
 - DO NOT repeat or paraphrase any fact already in EXISTING FACTS.
 - Max 3 facts, each under 160 characters. If nothing new is worth remembering, return []."""
 
@@ -179,12 +184,15 @@ CONTINUE_MSG_RE = re.compile(
     r"^\s*(?:continue|go\s+on|keep\s+going|finish|resume|proceed|complete\s+(?:it|your\s+reply|this|the\s+rest)|next\s+part)[.!?]*\s*$",
     re.IGNORECASE,
 )
+# Global live-web trigger keywords covering US, UK, EU, Asia, Africa & global macro markets
 NEEDS_LIVE_WEB_RE = re.compile(
-    r"\b(?:exchange\s+rate|fx|usd|ngn|eur|gbp|dollar|naira|inflation|interest\s+rate|cbn|mpr|t-?bill|"
-    r"treasury|diesel|fuel|petrol|pms|price|prices|cost\s+today|market|ngx|stock|stocks|share|shares|"
-    r"crypto|bitcoin|btc|eth|solana|gold|brent|oil|news|latest|current|currently|today|right\s+now|"
-    r"this\s+week|this\s+month|this\s+year|2025|2026|2027|tax\s+rate|vat|cit|regulation|law|policy|"
-    r"tariff|salary\s+range|benchmark|valuation|exchange|convert\s+.*usd|convert\s+.*dollar)\b",
+    r"\b(?:exchange\s+rate|fx|forex|usd|eur|gbp|jpy|cad|aud|inr|ngn|ghs|kes|zar|cny|sgd|aed|"
+    r"dollar|euro|pound|yen|rupee|naira|inflation|cpi|gdp|interest\s+rate|fed|fomc|ecb|boe|rbi|cbn|sarb|mpr|"
+    r"t-?bill|treasury|bond\s+yield|diesel|fuel|gasoline|petrol|pms|price|prices|cost\s+today|market|"
+    r"s&p|nasdaq|dow|ftse|nikkei|ngx|stock|stocks|equity|equities|share|shares|etf|crypto|bitcoin|btc|"
+    r"eth|solana|gold|silver|brent|wti|oil|news|latest|current|currently|today|right\s+now|this\s+week|"
+    r"this\s+month|this\s+year|2025|2026|2027|tax\s+rate|vat|gst|corporate\s+tax|capital\s+gains|"
+    r"regulation|law|policy|tariff|salary\s+range|benchmark|valuation|mortgage|rent)\b",
     re.IGNORECASE,
 )
 VENDOR_SCRUB_RE = re.compile(
@@ -194,7 +202,7 @@ VENDOR_SCRUB_RE = re.compile(
 MULTI_SPACE_RE = re.compile(r"(?<=\S) {2,}")
 JSON_ARRAY_RE = re.compile(r"\[[\s\S]*\]")
 SENSITIVE_FACT_RE = re.compile(
-    r"(?:password|passwd|pin\s*:|cvv|bvn|api[_\s-]?key|secret[_\s-]?key|bearer\s+|sk-[a-z0-9]{10,}|aiza[a-z0-9_-]{10,})",
+    r"(?:password|passwd|pin\s*:|cvv|bvn|ssn|api[_\s-]?key|secret[_\s-]?key|bearer\s+|sk-[a-z0-9]{10,}|aiza[a-z0-9_-]{10,})",
     re.IGNORECASE,
 )
 STOPWORDS = {
@@ -284,7 +292,6 @@ def _clean_reply(reply, user_text=""):
     text = CONTROL_TOKEN_RE.sub("", text)
     text = TOOL_XML_RE.sub("", text)
     text = LEAKED_CALC_JSON_RE.sub("", text)
-    # Fix accidental "2i" brainstorm header if model ever mirrors older chats
     text = re.sub(r"^(#{1,4}\s*)2i(?:️⃣|\.)(\s+BRAINSTORM)", r"\g<1>3️⃣\g<2>", text, flags=re.IGNORECASE | re.MULTILINE)
     if not USER_WANTS_CODE_RE.search(user_text or ""):
         text = INTERNAL_PY_BLOCK_RE.sub("", text)
@@ -398,7 +405,7 @@ def _extract_gemini_sources(data):
     return _merge_sources(out, [], limit=8)
 
 
-# ---------- Cached Live FX & Date Context ----------
+# ---------- Cached Live Global FX & Date Context ----------
 def _get_live_fx_context():
     now = datetime.now(timezone.utc)
     today_str = now.strftime("%Y-%m-%d")
@@ -412,22 +419,46 @@ def _get_live_fx_context():
         resp = requests.get("https://open.er-api.com/v6/latest/USD", timeout=4)
         if resp.ok:
             rates = _safe_json(resp).get("rates") or {}
-            ngn = rates.get("NGN")
-            eur = rates.get("EUR")
-            gbp = rates.get("GBP")
+            pairs = []
+            def _num(code):
+                v = rates.get(code)
+                try:
+                    f = float(v)
+                    return f if f > 0 else None
+                except Exception:
+                    return None
+
+            eur, gbp, jpy, cad, aud = _num("EUR"), _num("GBP"), _num("JPY"), _num("CAD"), _num("AUD")
+            inr, ngn, zar, kes, ghs = _num("INR"), _num("NGN"), _num("ZAR"), _num("KES"), _num("GHS")
+            if eur:
+                pairs.append(f"1 EUR ≈ ${1.0 / eur:,.4f}")
+            if gbp:
+                pairs.append(f"1 GBP ≈ ${1.0 / gbp:,.4f}")
+            if jpy:
+                pairs.append(f"1 USD ≈ ¥{jpy:,.2f}")
+            if cad:
+                pairs.append(f"1 USD ≈ C${cad:,.4f}")
+            if aud:
+                pairs.append(f"1 USD ≈ A${aud:,.4f}")
+            if inr:
+                pairs.append(f"1 USD ≈ ₹{inr:,.2f}")
             if ngn:
-                ngn_val = float(ngn)
-                parts = [f"1 USD ≈ ₦{ngn_val:,.2f}"]
-                if eur:
-                    parts.append(f"1 EUR ≈ ₦{ngn_val / float(eur):,.2f}")
-                if gbp:
-                    parts.append(f"1 GBP ≈ ₦{ngn_val / float(gbp):,.2f}")
-                summary = f"Loaded live FX rate (1 USD ≈ ₦{ngn_val:,.2f})"
+                pairs.append(f"1 USD ≈ ₦{ngn:,.2f}")
+            if zar:
+                pairs.append(f"1 USD ≈ R{zar:,.2f}")
+            if kes:
+                pairs.append(f"1 USD ≈ KES {kes:,.2f}")
+            if ghs:
+                pairs.append(f"1 USD ≈ GHS {ghs:,.2f}")
+
+            if pairs:
+                summary = f"Loaded live global FX benchmarks ({today_str})"
                 fx_text = (
                     f"Today's date (UTC): {today_str}.\n"
-                    f"LIVE OFFICIAL REFERENCE FX RATES (retrieved {today_str}; parallel/BDC street rates in Nigeria may trade slightly higher): "
-                    + " | ".join(parts)
-                    + ". Use these exact current rates — NEVER guess outdated rates like ₦800/$."
+                    f"LIVE GLOBAL REFERENCE FX RATES (official mid-market feed retrieved {today_str}; "
+                    f"for economies with parallel FX markets, street/commercial rates may differ): "
+                    + " | ".join(pairs)
+                    + ". Always use these exact current rates instead of outdated memorized rates."
                 )
     except Exception as e:
         app.logger.warning("FX context refresh skipped: %s", e)
@@ -538,7 +569,7 @@ def _prepare_attachments(raw_atts):
 
 # ---------- Persistent Supabase Memory Helpers ----------
 def _normalize_tokens(text):
-    words = re.findall(r"[a-z0-9₦$]+", (text or "").lower())
+    words = re.findall(r"[a-z0-9₦$€£₹¥]+", (text or "").lower())
     return {w for w in words if w not in STOPWORDS and len(w) > 1}
 
 
@@ -818,7 +849,7 @@ LOCAL_CALC_TOOL = {
             "properties": {
                 "expression": {
                     "type": "string",
-                    "description": "Python math expression, e.g. 50000 * ((1 + 0.10/12)**36 - 1) / (0.10/12) or fv(50000, 0.10/12, 36)"
+                    "description": "Python math expression, e.g. 5000 * ((1 + 0.08/12)**36 - 1) / (0.08/12) or fv(5000, 0.08/12, 36)"
                 }
             },
             "required": ["expression"]
@@ -934,11 +965,11 @@ def index():
 def healthz():
     return jsonify({
         "status": "ok",
-        "version": "2026-12-30",
+        "version": "2026-12-30-global",
         "domain": "libra-prime.name.ng",
+        "global_fx": True,
         "vision": True,
         "memory": True,
-        "live_fx": True,
         "auto_web": True,
         "failover": True,
         "thoughts": True,
@@ -1070,7 +1101,6 @@ def chat():
     if not messages and not att_parts:
         return jsonify({"error": "Please enter a message or attach a file."}), 400
 
-    # Enforce daily message limit with exact rolling reset time (unless ADMIN_UIDS)
     if uid not in ADMIN_UIDS:
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(hours=24)).isoformat()
@@ -1111,7 +1141,7 @@ def chat():
     last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
     prev_assistant_msg = next((m.get("content", "") for m in reversed(messages[:-1]) if m.get("role") == "assistant"), "")
 
-    # Always inject today's UTC date + live official FX rates (cached 30 min)
+    # Always inject today's UTC date + live global FX reference rates (cached 30 min)
     fx_text, fx_summary = _get_live_fx_context()
     prompt = SYSTEM_PROMPT + "\n\n" + fx_text
     if fx_summary:
@@ -1131,7 +1161,7 @@ def chat():
         )
         steps.append("Resuming directly from where the previous reply stopped")
 
-    # Auto-enable live web whenever question asks about FX, prices, inflation, news, rates, etc.
+    # Auto-enable live web whenever question asks about global FX, prices, inflation, news, rates, stocks, etc.
     auto_web = (not web_requested) and (tier != "Omni Ultra") and _needs_live_web(last_user_msg)
     web_enabled = web_requested or (tier == "Omni Ultra") or auto_web
 

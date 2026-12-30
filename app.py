@@ -6,6 +6,7 @@ Environment variables (set in Render, never in code):
   GEMINI_API_KEY (or GEMINI_KEY), FIREBASE_CREDENTIALS (service-account JSON)
 Optional:
   TAVILY_API_KEY (enables live Tavily web search for Web toggle, Auto-Web & Omni Ultra)
+  USDC_RECEIVING_WALLET (defaults to 0xD812eA03FEfaB927a690386b3Bcfb6cA7c2D0563)
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
   GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
   GEMINI_MAX_TOKENS (default 16384)
@@ -19,6 +20,7 @@ import math
 import base64
 import operator
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -52,16 +54,77 @@ MAX_FACT_LENGTH = 220
 MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
-# Free-tier Groq counts input + max_completion_tokens toward its 8,000 TPM cap.
-# If you upgrade to Groq paid tier, set GROQ_MAX_TOKENS=12288 in Render Environment Variables.
 GROQ_MAX_TOKENS = max(1024, int(os.environ.get("GROQ_MAX_TOKENS", "4096")))
 GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
 
 ADMIN_UIDS = {u.strip() for u in os.environ.get("ADMIN_UIDS", "").split(",") if u.strip()}
+USDC_RECEIVING_WALLET = os.environ.get(
+    "USDC_RECEIVING_WALLET",
+    "0xD812eA03FEfaB927a690386b3Bcfb6cA7c2D0563",
+).strip().lower()
+
+PLAN_CONFIG = {
+    "Free": {"limit": 15, "monthly_usd": 0.0},
+    "Plus": {"limit": 100, "monthly_usd": 4.5},
+    "Pro Plus": {"limit": 500, "monthly_usd": 12.0},
+    "Ultra": {"limit": 1000, "monthly_usd": 29.0},
+}
+
+# Verified EVM networks + native USDC / USDT contracts for automatic TxID verification
+ERC20_TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+TX_HASH_RE = re.compile(r"^0x[a-fA-F0-9]{64}$")
+
+EVM_CHAINS = [
+    {
+        "name": "Arc",
+        "rpc": "https://rpc.mainnet.arc.io",
+        "native_usdc_decimals": 18,
+        "tokens": {
+            "0x3600000000000000000000000000000000000000": ("USDC", 6),
+        },
+    },
+    {
+        "name": "Base",
+        "rpc": "https://mainnet.base.org",
+        "native_usdc_decimals": None,
+        "tokens": {
+            "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": ("USDC", 6),
+            "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2": ("USDT", 6),
+        },
+    },
+    {
+        "name": "Arbitrum",
+        "rpc": "https://arb1.arbitrum.io/rpc",
+        "native_usdc_decimals": None,
+        "tokens": {
+            "0xaf88d065e77c8cc2239327c5edb3a432268e5831": ("USDC", 6),
+            "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": ("USDT", 6),
+        },
+    },
+    {
+        "name": "Polygon",
+        "rpc": "https://polygon-rpc.com",
+        "native_usdc_decimals": None,
+        "tokens": {
+            "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": ("USDC", 6),
+            "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": ("USDT", 6),
+        },
+    },
+    {
+        "name": "BNB Chain",
+        "rpc": "https://bsc-dataseed.binance.org",
+        "native_usdc_decimals": None,
+        "tokens": {
+            "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": ("USDC", 18),
+            "0x55d398326f99059ff775485246999027b3197955": ("USDT", 18),
+        },
+    },
+]
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, serving founders, operators, investors, and decision-makers WORLDWIDE under a framework of radical honesty and real-world grounding.
 
-Global Adaptation (CRITICAL):
+Global Adaptation & Scenario Isolation (CRITICAL):
+- Treat every new scenario strictly on its own facts — never import numbers, channels, or assumptions from earlier messages unless the user explicitly references them.
 - Automatically match the user's country, city, currency, tax/regulatory environment, and local market benchmarks based on their message, attached files, or saved memory.
 - NEVER assume or default to any single country or currency (do NOT default to Nigeria/₦, US/$, or any other region) unless the user's prompt, file, or memory clearly specifies it.
 - If a decision depends on jurisdiction (taxes, licensing, labor laws, inflation, FX) and the user hasn't stated their country or currency, either use neutral units/USD as an explicit illustrative baseline OR ask concisely which country/currency applies.
@@ -404,6 +467,109 @@ def _extract_gemini_sources(data):
     return _merge_sources(out, [], limit=8)
 
 
+# ---------- Subscription & EVM On-Chain USDC/USDT Verification ----------
+def _get_user_plan(supabase, uid):
+    if uid in ADMIN_UIDS:
+        return "Admin", 10000, None, True
+    try:
+        rows = (
+            supabase.table("vantux_subscriptions")
+            .select("plan, daily_limit, expires_at")
+            .eq("username", uid)
+            .limit(1)
+            .execute()
+        ).data or []
+        if rows:
+            row = rows[0]
+            exp_dt = _parse_iso(row.get("expires_at"))
+            if exp_dt and exp_dt > datetime.now(timezone.utc):
+                plan_name = row.get("plan") or "Plus"
+                limit_val = int(row.get("daily_limit") or PLAN_CONFIG.get(plan_name, {}).get("limit", DAILY_MESSAGE_LIMIT))
+                return plan_name, limit_val, row.get("expires_at"), False
+    except Exception as e:
+        app.logger.debug("Subscription lookup fallback to Free: %s", e)
+    return "Free", DAILY_MESSAGE_LIMIT, None, False
+
+
+def _rpc_call(rpc_url, method, params):
+    resp = requests.post(
+        rpc_url,
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        timeout=6,
+    )
+    if not resp.ok:
+        return None
+    data = resp.json()
+    return data.get("result") if isinstance(data, dict) else None
+
+
+def _check_chain_tx(chain, tx_hash):
+    try:
+        receipt = _rpc_call(chain["rpc"], "eth_getTransactionReceipt", [tx_hash])
+        if not isinstance(receipt, dict):
+            return None
+        if str(receipt.get("status") or "").lower() != "0x1":
+            return {"error": f"Transaction failed on {chain['name']}."}
+
+        wallet_hex = USDC_RECEIVING_WALLET[2:]
+        best_token, best_amount = None, 0.0
+
+        # 1. Check ERC-20 Transfer logs for official USDC / USDT contracts
+        for log in (receipt.get("logs") or []):
+            if not isinstance(log, dict):
+                continue
+            contract = str(log.get("address") or "").lower()
+            if contract not in chain["tokens"]:
+                continue
+            topics = log.get("topics") or []
+            if len(topics) < 3:
+                continue
+            if str(topics[0] or "").lower() != ERC20_TRANSFER_TOPIC:
+                continue
+            to_hex = str(topics[2] or "").lower().replace("0x", "").rjust(64, "0")[-40:]
+            if to_hex != wallet_hex:
+                continue
+            symbol, decimals = chain["tokens"][contract]
+            raw_val = int(str(log.get("data") or "0x0"), 16)
+            amount = raw_val / (10 ** decimals)
+            if amount > best_amount:
+                best_amount = amount
+                best_token = symbol
+
+        if best_amount > 0:
+            return {"network": chain["name"], "token": best_token, "amount": round(best_amount, 4)}
+
+        # 2. Arc also supports native gas-level USDC transfers (18 decimals)
+        if chain.get("native_usdc_decimals"):
+            tx_obj = _rpc_call(chain["rpc"], "eth_getTransactionByHash", [tx_hash])
+            if isinstance(tx_obj, dict) and str(tx_obj.get("to") or "").lower() == USDC_RECEIVING_WALLET:
+                raw_val = int(str(tx_obj.get("value") or "0x0"), 16)
+                amount = raw_val / (10 ** chain["native_usdc_decimals"])
+                if amount > 0:
+                    return {"network": chain["name"], "token": "USDC", "amount": round(amount, 4)}
+
+        return {"error": f"Found TxID on {chain['name']}, but it did not transfer supported USDC/USDT to your Libra wallet."}
+    except Exception:
+        return None
+
+
+def _verify_evm_payment(tx_hash):
+    found_errors = []
+    with ThreadPoolExecutor(max_workers=len(EVM_CHAINS)) as pool:
+        futures = [pool.submit(_check_chain_tx, c, tx_hash) for c in EVM_CHAINS]
+        for fut in as_completed(futures):
+            res = fut.result()
+            if not res:
+                continue
+            if "amount" in res:
+                return res, None
+            if "error" in res:
+                found_errors.append(res["error"])
+    if found_errors:
+        return None, found_errors[0]
+    return None, "Transaction not found yet on Arc, Base, Arbitrum, Polygon, or BNB Chain. Wait 15 seconds for confirmation and try again."
+
+
 # ---------- Cached Live Global FX & Date Context ----------
 def _get_live_fx_context():
     now = datetime.now(timezone.utc)
@@ -419,6 +585,7 @@ def _get_live_fx_context():
         if resp.ok:
             rates = _safe_json(resp).get("rates") or {}
             pairs = []
+
             def _num(code):
                 v = rates.get(code)
                 try:
@@ -456,7 +623,7 @@ def _get_live_fx_context():
                     f"Today's date (UTC): {today_str}.\n"
                     f"LIVE GLOBAL REFERENCE FX RATES ({today_str}): "
                     + " | ".join(pairs)
-                    + ". Use these exact current rates instead of memorized rates."
+                    + ". Always use these exact current rates instead of memorized rates."
                 )
     except Exception as e:
         app.logger.warning("FX context refresh skipped: %s", e)
@@ -963,8 +1130,10 @@ def index():
 def healthz():
     return jsonify({
         "status": "ok",
-        "version": "2026-12-30-global-v2",
+        "version": "2026-12-30-claim-v1",
         "domain": "libra-prime.name.ng",
+        "usdc_claim": True,
+        "chains": [c["name"] for c in EVM_CHAINS],
         "global_fx": True,
         "failover_413": True,
         "vision": True,
@@ -986,15 +1155,18 @@ def usage_status():
     uid, err = _verify_user()
     if err:
         return err
-    if uid in ADMIN_UIDS:
+    supabase = get_supabase()
+    plan_name, daily_limit, expires_at, is_admin = _get_user_plan(supabase, uid)
+    if is_admin:
         return jsonify({
+            "plan": "Admin",
             "used": 0,
-            "limit": DAILY_MESSAGE_LIMIT,
-            "remaining": DAILY_MESSAGE_LIMIT,
+            "limit": daily_limit,
+            "remaining": daily_limit,
             "reset_in_seconds": 0,
+            "expires_at": None,
             "is_admin": True,
         })
-    supabase = get_supabase()
     now = datetime.now(timezone.utc)
     cutoff = (now - timedelta(hours=24)).isoformat()
     rows = (
@@ -1007,16 +1179,134 @@ def usage_status():
     ).data or []
     used = len(rows)
     reset_in = 0
-    if used >= DAILY_MESSAGE_LIMIT and rows:
+    if used >= daily_limit and rows:
         oldest_dt = _parse_iso(rows[0].get("created_at")) or now
         reset_at = oldest_dt + timedelta(hours=24)
         reset_in = max(60, int((reset_at - now).total_seconds()))
     return jsonify({
+        "plan": plan_name,
         "used": used,
-        "limit": DAILY_MESSAGE_LIMIT,
-        "remaining": max(0, DAILY_MESSAGE_LIMIT - used),
+        "limit": daily_limit,
+        "remaining": max(0, daily_limit - used),
         "reset_in_seconds": reset_in,
+        "expires_at": expires_at,
         "is_admin": False,
+    })
+
+
+@app.route("/api/claim", methods=["POST"])
+def claim_usdc_upgrade():
+    uid, err = _verify_user()
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    plan = str(body.get("plan") or "").strip()
+    tx_hash = str(body.get("txHash") or "").strip().lower()
+    email = str(body.get("email") or "").strip()[:160]
+
+    if plan not in PLAN_CONFIG or plan == "Free":
+        return jsonify({"error": "Please select Plus, Pro Plus, or Ultra."}), 400
+    if not TX_HASH_RE.match(tx_hash):
+        return jsonify({"error": "Please paste a valid 0x transaction hash (66 characters)."}), 400
+
+    supabase = get_supabase()
+
+    # Block replay of any already-credited transaction hash
+    try:
+        existing = (
+            supabase.table("vantux_crypto_payments")
+            .select("id, plan")
+            .eq("tx_hash", tx_hash)
+            .limit(1)
+            .execute()
+        ).data or []
+        if existing:
+            return jsonify({"error": "This transaction hash has already been redeemed."}), 409
+    except Exception as e:
+        app.logger.warning("Crypto table check skipped: %s", e)
+
+    tx_info, verify_err = _verify_evm_payment(tx_hash)
+    if verify_err:
+        return jsonify({"error": verify_err}), 400
+
+    paid_usd = float(tx_info["amount"])
+    monthly_price = PLAN_CONFIG[plan]["monthly_usd"]
+    annual_price = round(monthly_price * 0.8 * 12, 2)
+
+    if paid_usd >= annual_price * 0.98:
+        days_added = 365
+    elif paid_usd >= monthly_price * 0.98:
+        days_added = 30
+    else:
+        return jsonify({
+            "error": (
+                f"Verified ${paid_usd:.2f} {tx_info['token']} on {tx_info['network']}, "
+                f"but {plan} requires at least ${monthly_price:.2f} USDC."
+            )
+        }), 400
+
+    new_limit = PLAN_CONFIG[plan]["limit"]
+    now = datetime.now(timezone.utc)
+    base_dt = now
+
+    # Extend existing unexpired subscription if same/lower plan, otherwise start from now
+    try:
+        cur_rows = (
+            supabase.table("vantux_subscriptions")
+            .select("plan, expires_at")
+            .eq("username", uid)
+            .limit(1)
+            .execute()
+        ).data or []
+        if cur_rows:
+            cur_exp = _parse_iso(cur_rows[0].get("expires_at"))
+            if cur_exp and cur_exp > now and cur_rows[0].get("plan") == plan:
+                base_dt = cur_exp
+    except Exception:
+        pass
+
+    new_expires_at = (base_dt + timedelta(days=days_added)).isoformat()
+
+    try:
+        supabase.table("vantux_crypto_payments").insert({
+            "tx_hash": tx_hash,
+            "username": uid,
+            "email": email,
+            "network": tx_info["network"],
+            "token": tx_info["token"],
+            "amount_usd": paid_usd,
+            "plan": plan,
+        }).execute()
+
+        supabase.table("vantux_subscriptions").upsert({
+            "username": uid,
+            "plan": plan,
+            "daily_limit": new_limit,
+            "expires_at": new_expires_at,
+            "updated_at": now.isoformat(),
+        }).execute()
+    except Exception as e:
+        app.logger.error("Failed saving verified payment for %s (%s): %s", uid, tx_hash, e)
+        return jsonify({
+            "error": (
+                f"Verified ${paid_usd:.2f} {tx_info['token']} on {tx_info['network']}! "
+                "Database subscription tables are not set up yet — run the SQL in Supabase first."
+            )
+        }), 500
+
+    return jsonify({
+        "unlocked": True,
+        "plan": plan,
+        "limit": new_limit,
+        "network": tx_info["network"],
+        "token": tx_info["token"],
+        "amountUsd": paid_usd,
+        "expires_at": new_expires_at,
+        "message": (
+            f"Confirmed ${paid_usd:.2f} {tx_info['token']} on {tx_info['network']}! "
+            f"{plan} is now active ({new_limit:,} messages/day)."
+        ),
     })
 
 
@@ -1100,7 +1390,9 @@ def chat():
     if not messages and not att_parts:
         return jsonify({"error": "Please enter a message or attach a file."}), 400
 
-    if uid not in ADMIN_UIDS:
+    active_plan, daily_limit, _exp_at, is_admin = _get_user_plan(supabase, uid)
+
+    if not is_admin:
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(hours=24)).isoformat()
         usage_rows = (
@@ -1112,15 +1404,16 @@ def chat():
             .execute()
         ).data or []
 
-        if len(usage_rows) >= DAILY_MESSAGE_LIMIT:
+        if len(usage_rows) >= daily_limit:
             oldest_dt = _parse_iso(usage_rows[0].get("created_at")) or now
             reset_at = oldest_dt + timedelta(hours=24)
             reset_in = max(60, int((reset_at - now).total_seconds()))
             wait_txt = _format_wait_text(reset_in)
             return jsonify({
-                "error": f"You've hit your {DAILY_MESSAGE_LIMIT}-message limit. Come back in about {wait_txt} for your next message slot.",
+                "error": f"You've hit your {daily_limit}-message limit ({active_plan} plan). Come back in about {wait_txt} for your next message slot.",
                 "code": "daily_limit",
-                "limit": DAILY_MESSAGE_LIMIT,
+                "plan": active_plan,
+                "limit": daily_limit,
                 "reset_in_seconds": reset_in,
                 "reset_at": reset_at.isoformat(),
             }), 429
@@ -1181,7 +1474,7 @@ def chat():
     used_model = GROQ_MODEL
     gemini_sources = []
     failover_used = False
-    failover_statuses = (413, 429, 502, 503, 504)  # includes 413 TPM cap!
+    failover_statuses = (413, 429, 502, 503, 504)
 
     try:
         # Tier 3: Omni Ultra = Tavily + Groq independent pass -> Gemini final audit & synthesis
@@ -1359,6 +1652,7 @@ def chat():
         "thoughts": cleaned_thoughts,
         "steps": steps,
         "elapsedSeconds": elapsed_sec,
+        "plan": active_plan,
         "usedModel": used_model,
         "tier": tier,
         "webUsed": web_enabled,

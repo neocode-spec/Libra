@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="libra-build" content="2026-12-28-2145">
+<meta name="libra-build" content="2026-12-30-0115">
 <title>Libra</title>
-  <link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -33,7 +33,7 @@ html,body{margin:0;min-height:100%;min-height:100dvh;background:#000000;color:va
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24)}
 ::-webkit-scrollbar-corner{background:transparent}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
-aside::-webkit-scrollbar,#sideScroll::-webkit-scrollbar,.table-wrap::-webkit-scrollbar,.math-block::-webkit-scrollbar,.codewrap pre::-webkit-scrollbar,.pmodal-card::-webkit-scrollbar{width:3px;height:3px}
+aside::-webkit-scrollbar,#sideScroll::-webkit-scrollbar,.table-wrap::-webkit-scrollbar,.math-block::-webkit-scrollbar,.codewrap pre::-webkit-scrollbar,.pmodal-card::-webkit-scrollbar,.thought-body::-webkit-scrollbar{width:3px;height:3px}
 
 /* Cosmic accent themes — space stays pitch black (#000) */
 body.theme-violet{--a1:#8B5CF6;--a2:#EC4899;--bd:rgba(139,92,246,.32)}
@@ -318,6 +318,23 @@ h1{margin:0;font:300 clamp(24px,4.2vw,42px)/1.12 Fraunces,Georgia,serif;letter-s
 .msg.assistant{width:100%;max-width:100%}
 .mh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font:500 15px Fraunces,Georgia,serif}
 .tag{font:500 11px Inter,sans-serif;padding:1px 9px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:var(--mu)}
+
+/* Real Thought Process Drawer + Live Sub-Thoughts */
+.thought-box{margin:0 0 12px;border-radius:13px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.035);overflow:hidden;font-size:12.5px}
+.thought-box summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--mu);font-weight:500;user-select:none;transition:color .15s,background .15s}
+.thought-box summary::-webkit-details-marker{display:none}
+.thought-box summary:hover{color:#fff;background:rgba(255,255,255,.04)}
+.thought-box summary .tspark{color:var(--a2);font-size:12px}
+.thought-box summary .ttime{margin-left:auto;font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+.thought-box summary .tchev{font-size:11px;transition:transform .2s;opacity:.75}
+.thought-box[open] summary .tchev{transform:rotate(90deg)}
+.thought-body{padding:2px 13px 11px;border-top:1px solid rgba(255,255,255,.07);max-height:290px;overflow-y:auto}
+.thought-steps{display:flex;flex-direction:column;gap:4px;margin:8px 0 6px}
+.thought-step{display:flex;align-items:flex-start;gap:7px;font-size:11.8px;color:rgba(245,243,255,.82);line-height:1.4}
+.thought-step i{font-style:normal;color:#34d399;flex:none;font-weight:700}
+.thought-text{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.1);font-size:12px;line-height:1.58;color:rgba(216,208,238,.8);white-space:pre-wrap;overflow-wrap:break-word}
+.tw-main{color:var(--tx);font-weight:500;font-size:13.5px;transition:opacity .28s}
+.tw-sub{color:var(--mu);font-size:11.5px;opacity:.85;margin-top:1px;transition:opacity .28s}
 
 /* Live clickable web sources */
 .sources-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08)}
@@ -822,7 +839,6 @@ const firebaseConfig = {
 const API_URL = "https://libra-gs7j.onrender.com/api/chat";
 const MEMORY_URL = "https://libra-gs7j.onrender.com/api/memory";
 const MODEL_MAP = { "Omni": "Omni", "Omni+": "Omni+", "Omni Ultra": "Omni Ultra" };
-const WORDS = ["Weighing", "Scaling", "Checking", "Balancing", "Auditing"];
 const MAX_FILES = 4;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const AUTH_HINT_KEY = "libra_auth_hint";
@@ -870,8 +886,7 @@ if (!hasAuthHint) $("login").classList.remove("hidden");
 
 /* ---------- Bulletproof Business Math + Markdown + KaTeX Renderer ---------- */
 function renderKatexExpr(expr, displayMode) {
-  const cleaned = String(expr)
-    .trim()
+  const cleaned = String(expr).trim()
     .replace(/\\text\{([^}]*)\}|₦/g, (m, g1) => (g1 !== undefined ? m : "\\text{₦}"))
     .replace(/(?<!\\)\$(\d)/g, (_, d) => "\\$" + d);
   if (window.katex && typeof window.katex.renderToString === "function") {
@@ -884,81 +899,37 @@ function renderKatexExpr(expr, displayMode) {
 }
 
 function renderMarkdown(raw) {
-  let src = String(raw || "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/<\|[^|>]+\|>/g, "")
+  let src = String(raw || "").replace(/\r\n?/g, "\n").replace(/<\|[^|>]+\|>/g, "")
     .replace(/<(?:tool_call|function|python_tag|code_interpreter)[^>]*>[\s\S]*?<\/(?:tool_call|function|python_tag|code_interpreter)>/gi, "");
-
   const codeBlocks = [], inlineCodes = [], mathItems = [];
   const tok = (type, idx) => `\uE000${type}${idx}\uE001`;
-
-  src = src.replace(/\x60{3}([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)\x60{3}/g, (_, lang, body) => {
-    const idx = codeBlocks.length;
-    codeBlocks.push({ lang: lang || "code", body: body.replace(/\n$/, "") });
-    return `\n${tok("CB", idx)}\n`;
-  });
-  src = src.replace(/\x60([^\x60\n]+?)\x60/g, (_, code) => {
-    const idx = inlineCodes.length;
-    inlineCodes.push(code);
-    return tok("IC", idx);
-  });
-  src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
-    const idx = mathItems.length;
-    mathItems.push(renderKatexExpr(expr, true));
-    return `\n${tok("MB", idx)}\n`;
-  });
-  src = src.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => {
-    const idx = mathItems.length;
-    mathItems.push(renderKatexExpr(expr, true));
-    return `\n${tok("MB", idx)}\n`;
-  });
-  src = src.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => {
-    const idx = mathItems.length;
-    mathItems.push(renderKatexExpr(expr, false));
-    return tok("MI", idx);
-  });
-  // Safe inline $...$ matcher: never corrupts currency prices or ranges like "$50,000 to $75,000" or "$N50k$"
+  src = src.replace(/\x60{3}([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)\x60{3}/g, (_, lang, body) => { const idx = codeBlocks.length; codeBlocks.push({ lang: lang || "code", body: body.replace(/\n$/, "") }); return `\n${tok("CB", idx)}\n`; });
+  src = src.replace(/\x60([^\x60\n]+?)\x60/g, (_, code) => { const idx = inlineCodes.length; inlineCodes.push(code); return tok("IC", idx); });
+  src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => { const idx = mathItems.length; mathItems.push(renderKatexExpr(expr, true)); return `\n${tok("MB", idx)}\n`; });
+  src = src.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => { const idx = mathItems.length; mathItems.push(renderKatexExpr(expr, true)); return `\n${tok("MB", idx)}\n`; });
+  src = src.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => { const idx = mathItems.length; mathItems.push(renderKatexExpr(expr, false)); return tok("MI", idx); });
   src = src.replace(/(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/g, (full, expr) => {
-    const t = expr.trim();
-    const hasMathOp = /[\\^_{}=+×÷≈≤≥±√→()\[\]*/-]/.test(t);
+    const t = expr.trim(), hasMathOp = /[\\^_{}=+×÷≈≤≥±√→()\[\]*/-]/.test(t);
     if (/^[₦N€£¥$]\s*\d/.test(t)) return esc(t);
-    if (/^\d[\d,.]*(?:\s*(?:k|m|b|bn|mn|tn|thousand|million|billion|trillion))?(?:\s*\/\s*(?:mo|month|yr|year|day|hr|week|seat|unit))?(?:\s+[a-zA-Z]+.*)?$/i.test(t) && !hasMathOp) {
-      return full;
-    }
-    const idx = mathItems.length;
-    mathItems.push(renderKatexExpr(expr, false));
-    return tok("MI", idx);
+    if (/^\d[\d,.]*(?:\s*(?:k|m|b|bn|mn|tn|thousand|million|billion|trillion))?(?:\s*\/\s*(?:mo|month|yr|year|day|hr|week|seat|unit))?(?:\s+[a-zA-Z]+.*)?$/i.test(t) && !hasMathOp) return full;
+    const idx = mathItems.length; mathItems.push(renderKatexExpr(expr, false)); return tok("MI", idx);
   });
-
-  const renderInline = (text) => {
-    let s = esc(text);
-    s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    s = s.replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
-    s = s.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
-    s = s.replace(/(?<!\w)__([^_\n]+?)__(?!\w)/g, "<strong>$1</strong>");
-    s = s.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
-    s = s.replace(/(?<!\w)_([^_\n]+?)_(?!\w)/g, "<em>$1</em>");
-    s = s.replace(/~~([^~\n]+?)~~/g, "<del>$1</del>");
-    s = s.replace(/\uE000IC(\d+)\uE001/g, (_, i) => `<code>${esc(inlineCodes[Number(i)])}</code>`);
-    s = s.replace(/\uE000M[IB](\d+)\uE001/g, (_, i) => mathItems[Number(i)]);
-    return s;
-  };
-  const splitTableRow = (line) => {
-    let s = line.trim();
-    if (s.startsWith("|")) s = s.slice(1);
-    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
-    return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim());
-  };
-  const isTableSep = (line) => {
-    if (!line || !line.includes("|")) return false;
-    const cells = splitTableRow(line);
-    return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
-  };
+  const renderInline = (text) => esc(text)
+    .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(?<!\w)__([^_\n]+?)__(?!\w)/g, "<strong>$1</strong>")
+    .replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>")
+    .replace(/(?<!\w)_([^_\n]+?)_(?!\w)/g, "<em>$1</em>")
+    .replace(/~~([^~\n]+?)~~/g, "<del>$1</del>")
+    .replace(/\uE000IC(\d+)\uE001/g, (_, i) => `<code>${esc(inlineCodes[Number(i)])}</code>`)
+    .replace(/\uE000M[IB](\d+)\uE001/g, (_, i) => mathItems[Number(i)]);
+  const splitTableRow = (line) => { let s = line.trim(); if (s.startsWith("|")) s = s.slice(1); if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1); return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim()); };
+  const isTableSep = (line) => { if (!line || !line.includes("|")) return false; const cells = splitTableRow(line); return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c)); };
   const parseAligns = (line) => splitTableRow(line).map((c) => (c.startsWith(":") && c.endsWith(":")) ? "center" : (c.endsWith(":") ? "right" : "left"));
 
-  const lines = src.split("\n"), out = [];
-  let i = 0;
+  const lines = src.split("\n"), out = []; let i = 0;
   while (i < lines.length) {
     const line = lines[i], trimmed = line.trim();
     if (!trimmed) { i++; continue; }
@@ -970,52 +941,19 @@ function renderMarkdown(raw) {
     const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (hMatch) { out.push(`<h${hMatch[1].length}>${renderInline(hMatch[2].trim())}</h${hMatch[1].length}>`); i++; continue; }
     if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
-      const headers = splitTableRow(line), aligns = parseAligns(lines[i + 1]);
-      i += 2;
+      const headers = splitTableRow(line), aligns = parseAligns(lines[i + 1]); i += 2;
       const bodyRows = [];
-      while (i < lines.length) {
-        const rl = lines[i], rt = rl.trim();
-        if (!rt || !rl.includes("|") || /^\uE000(?:CB|MB)\d+\uE001$/.test(rt)) break;
-        bodyRows.push(splitTableRow(rl)); i++;
-      }
+      while (i < lines.length) { const rl = lines[i], rt = rl.trim(); if (!rt || !rl.includes("|") || /^\uE000(?:CB|MB)\d+\uE001$/.test(rt)) break; bodyRows.push(splitTableRow(rl)); i++; }
       const ths = headers.map((h, idx) => `<th style="text-align:${aligns[idx] || "left"}">${renderInline(h)}</th>`).join("");
-      const trs = bodyRows.map((row) => {
-        const cols = Math.max(headers.length, row.length);
-        let tds = "";
-        for (let c = 0; c < cols; c++) tds += `<td style="text-align:${aligns[c] || "left"}">${renderInline(row[c] || "")}</td>`;
-        return `<tr>${tds}</tr>`;
-      }).join("");
-      out.push(`<div class="table-wrap"><table data-cols="${headers.length}"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
-      continue;
+      const trs = bodyRows.map((row) => { const cols = Math.max(headers.length, row.length); let tds = ""; for (let c = 0; c < cols; c++) tds += `<td style="text-align:${aligns[c] || "left"}">${renderInline(row[c] || "")}</td>`; return `<tr>${tds}</tr>`; }).join("");
+      out.push(`<div class="table-wrap"><table data-cols="${headers.length}"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`); continue;
     }
-    if (/^\s*>\s?/.test(line)) {
-      const ql = [];
-      while (i < lines.length && /^\s*>\s?/.test(lines[i])) { ql.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
-      out.push(`<blockquote>${ql.map((l) => renderInline(l)).join("<br>")}</blockquote>`); continue;
-    }
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`); i++; }
-      out.push(`<ul>${items.join("")}</ul>`); continue;
-    }
+    if (/^\s*>\s?/.test(line)) { const ql = []; while (i < lines.length && /^\s*>\s?/.test(lines[i])) { ql.push(lines[i].replace(/^\s*>\s?/, "")); i++; } out.push(`<blockquote>${ql.map((l) => renderInline(l)).join("<br>")}</blockquote>`); continue; }
+    if (/^\s*[-*+]\s+/.test(line)) { const items = []; while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`); i++; } out.push(`<ul>${items.join("")}</ul>`); continue; }
     const olFirst = line.match(/^\s*(\d+)\.\s+(.+)$/);
-    if (olFirst) {
-      const startNum = Number(olFirst[1]), items = [];
-      while (i < lines.length) {
-        const m = lines[i].match(/^\s*\d+\.\s+(.+)$/);
-        if (!m) break;
-        items.push(`<li>${renderInline(m[1])}</li>`); i++;
-      }
-      out.push(`<ol${startNum !== 1 ? ` start="${startNum}"` : ""}>${items.join("")}</ol>`); continue;
-    }
+    if (olFirst) { const startNum = Number(olFirst[1]), items = []; while (i < lines.length) { const m = lines[i].match(/^\s*\d+\.\s+(.+)$/); if (!m) break; items.push(`<li>${renderInline(m[1])}</li>`); i++; } out.push(`<ol${startNum !== 1 ? ` start="${startNum}"` : ""}>${items.join("")}</ol>`); continue; }
     const pLines = [];
-    while (i < lines.length) {
-      const cur = lines[i], ct = cur.trim();
-      if (!ct || /^\uE000(?:CB|MB)\d+\uE001$/.test(ct)) break;
-      if (/^(?:#{1,4}\s+|(?:---+|___+|\*\*\*+)$|\s*>\s?|\s*[-*+]\s+|\s*\d+\.\s+)/.test(cur)) break;
-      if (cur.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) break;
-      pLines.push(renderInline(cur)); i++;
-    }
+    while (i < lines.length) { const cur = lines[i], ct = cur.trim(); if (!ct || /^\uE000(?:CB|MB)\d+\uE001$/.test(ct)) break; if (/^(?:#{1,4}\s+|(?:---+|___+|\*\*\*+)$|\s*>\s?|\s*[-*+]\s+|\s*\d+\.\s+)/.test(cur)) break; if (cur.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) break; pLines.push(renderInline(cur)); i++; }
     if (pLines.length) out.push(`<p>${pLines.join("<br>")}</p>`);
   }
   return out.join("")
@@ -1026,53 +964,31 @@ function renderMarkdown(raw) {
 /* ---------- MASSIVE Tight-Crop Theme-Aware Libra Scales SVG ---------- */
 const scales = (size, cls = "", wide = false) => `
 <svg class="scales ${cls}" ${wide ? 'viewBox="2 6 44 34"' : 'width="' + size + '" height="' + size + '" viewBox="0 0 48 48"'} fill="none" aria-hidden="true">
-  <defs>
-    <linearGradient id="sg_${cls.replace(/\W/g,"")}_${size}" x1="4" y1="8" x2="44" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" style="stop-color:var(--a1)"/>
-      <stop offset="52%" style="stop-color:#FFFFFF"/>
-      <stop offset="100%" style="stop-color:var(--a2)"/>
-    </linearGradient>
-  </defs>
+  <defs><linearGradient id="sg_${cls.replace(/\W/g,"")}_${size}" x1="4" y1="8" x2="44" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--a1)"/><stop offset="52%" style="stop-color:#FFFFFF"/><stop offset="100%" style="stop-color:var(--a2)"/></linearGradient></defs>
   <ellipse cx="24" cy="38.2" rx="12" ry="1.9" style="fill:var(--a1);opacity:.28"/>
   <path d="M24 8.2V37M14 37H34M17.5 35H30.5" stroke="url(#sg_${cls.replace(/\W/g,"")}_${size})" stroke-width="1.8" stroke-linecap="round"/>
-  <circle cx="24" cy="16" r="2.6" fill="#FFFFFF" style="stroke:var(--a2)" stroke-width="1"/>
-  <circle cx="24" cy="8.2" r="1.5" fill="#FFFFFF"/>
-  <g class="bm">
-    <path d="M8.5 16H39.5" stroke="url(#sg_${cls.replace(/\W/g,"")}_${size})" stroke-width="1.9" stroke-linecap="round"/>
-    <g class="pl">
-      <path d="M8.5 16L4 26.2M8.5 16L13 26.2" style="stroke:var(--a1)" stroke-width="1.2"/>
-      <path d="M3.3 26.2C3.3 29.7 5.6 31.4 8.5 31.4C11.4 31.4 13.7 29.7 13.7 26.2H3.3Z" style="stroke:var(--a1);fill:var(--a1)" fill-opacity=".3" stroke-width="1.2"/>
-    </g>
-    <g class="pr">
-      <path d="M39.5 16L35 26.2M39.5 16L44 26.2" style="stroke:var(--a2)" stroke-width="1.2"/>
-      <path d="M34.3 26.2C34.3 29.7 36.6 31.4 39.5 31.4C42.4 31.4 44.7 29.7 44.7 26.2H34.3Z" style="stroke:var(--a2);fill:var(--a2)" fill-opacity=".3" stroke-width="1.2"/>
-    </g>
+  <circle cx="24" cy="16" r="2.6" fill="#FFFFFF" style="stroke:var(--a2)" stroke-width="1"/><circle cx="24" cy="8.2" r="1.5" fill="#FFFFFF"/>
+  <g class="bm"><path d="M8.5 16H39.5" stroke="url(#sg_${cls.replace(/\W/g,"")}_${size})" stroke-width="1.9" stroke-linecap="round"/>
+    <g class="pl"><path d="M8.5 16L4 26.2M8.5 16L13 26.2" style="stroke:var(--a1)" stroke-width="1.2"/><path d="M3.3 26.2C3.3 29.7 5.6 31.4 8.5 31.4C11.4 31.4 13.7 29.7 13.7 26.2H3.3Z" style="stroke:var(--a1);fill:var(--a1)" fill-opacity=".3" stroke-width="1.2"/></g>
+    <g class="pr"><path d="M39.5 16L35 26.2M39.5 16L44 26.2" style="stroke:var(--a2)" stroke-width="1.2"/><path d="M34.3 26.2C34.3 29.7 36.6 31.4 39.5 31.4C42.4 31.4 44.7 29.7 44.7 26.2H34.3Z" style="stroke:var(--a2);fill:var(--a2)" fill-opacity=".3" stroke-width="1.2"/></g>
   </g>
 </svg>`;
 $("sideScale").innerHTML = scales(56, "side", false);
 $("heroScale").innerHTML = scales(340, "hero", true);
 $("loginScale").innerHTML = scales(86, "login", false);
 
-/* ---------- Realistic Deep-Space Universe (Pitch Black + Galaxies + Ringed Planets + Stars) ---------- */
+/* ---------- Realistic Deep-Space Universe ---------- */
 const cv = $("sky"), cx = cv.getContext("2d");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let W = 0, H = 0, stars = [], spaceTime = 0;
 
 function makeStars() {
   const tints = ["#FFFFFF", "#FFFFFF", "#DCE8FF", "#CFE2FF", "#FFF4DF", "#FFE2B8"];
-  const count = Math.min(340, Math.floor((W * H) / 4200));
-  stars = Array.from({ length: count }, () => {
+  stars = Array.from({ length: Math.min(340, Math.floor((W * H) / 4200)) }, () => {
     const depth = Math.random();
-    return {
-      x: Math.random() * W, y: Math.random() * H,
-      r: depth > 0.92 ? 1.55 + Math.random() * 0.7 : 0.35 + Math.random() * 1.05,
-      color: tints[Math.floor(Math.random() * tints.length)],
-      p: Math.random() * Math.PI * 2, s: 0.008 + Math.random() * 0.025,
-      vx: -(0.015 + depth * 0.05), vy: 0.004 + depth * 0.012
-    };
+    return { x: Math.random() * W, y: Math.random() * H, r: depth > 0.92 ? 1.55 + Math.random() * 0.7 : 0.35 + Math.random() * 1.05, color: tints[Math.floor(Math.random() * tints.length)], p: Math.random() * Math.PI * 2, s: 0.008 + Math.random() * 0.025, vx: -(0.015 + depth * 0.05), vy: 0.004 + depth * 0.012 };
   });
 }
-
 function drawGalaxy(gx, gy, rx, ry, rot, angle, coreColor, armColor) {
   cx.save(); cx.translate(gx, gy); cx.rotate(rot); cx.scale(1, ry / rx);
   const halo = cx.createRadialGradient(0, 0, 0, 0, 0, rx);
@@ -1082,67 +998,31 @@ function drawGalaxy(gx, gy, rx, ry, rot, angle, coreColor, armColor) {
     const base = angle + arm * Math.PI;
     for (let k = 0; k < 44; k++) {
       const t = k / 44, rad = t * rx * 0.92, a = base + t * 4.4;
-      const px = Math.cos(a) * rad + Math.sin(k * 7.1) * (t * 8);
-      const py = Math.sin(a) * rad + Math.cos(k * 5.3) * (t * 8);
-      cx.globalAlpha = (1 - t) * 0.36;
-      cx.fillStyle = k < 10 ? "#FFF8E7" : (arm === 0 ? "#BFD8FF" : "#E8D5FF");
-      cx.beginPath(); cx.arc(px, py, 0.8 + (1 - t) * 1.9, 0, Math.PI * 2); cx.fill();
+      cx.globalAlpha = (1 - t) * 0.36; cx.fillStyle = k < 10 ? "#FFF8E7" : (arm === 0 ? "#BFD8FF" : "#E8D5FF");
+      cx.beginPath(); cx.arc(Math.cos(a) * rad + Math.sin(k * 7.1) * (t * 8), Math.sin(a) * rad + Math.cos(k * 5.3) * (t * 8), 0.8 + (1 - t) * 1.9, 0, Math.PI * 2); cx.fill();
     }
   }
   cx.restore();
 }
-
 function drawPlanet(x, y, r, lightAngle, bodyStops, rimColor, hasRing = false) {
   cx.save(); cx.translate(x, y);
-  if (hasRing) {
-    cx.save(); cx.rotate(-0.34); cx.scale(1, 0.28);
-    cx.beginPath(); cx.arc(0, 0, r * 2.05, Math.PI, Math.PI * 2); cx.strokeStyle = "rgba(232,216,184,0.34)"; cx.lineWidth = r * 0.34; cx.stroke();
-    cx.beginPath(); cx.arc(0, 0, r * 1.72, Math.PI, Math.PI * 2); cx.strokeStyle = "rgba(195,180,152,0.22)"; cx.lineWidth = r * 0.14; cx.stroke();
-    cx.restore();
-  }
-  const atm = cx.createRadialGradient(0, 0, r * 0.86, 0, 0, r * 1.32);
-  atm.addColorStop(0, rimColor); atm.addColorStop(1, "rgba(0,0,0,0)");
-  cx.fillStyle = atm; cx.beginPath(); cx.arc(0, 0, r * 1.32, 0, Math.PI * 2); cx.fill();
-
+  if (hasRing) { cx.save(); cx.rotate(-0.34); cx.scale(1, 0.28); cx.beginPath(); cx.arc(0, 0, r * 2.05, Math.PI, Math.PI * 2); cx.strokeStyle = "rgba(232,216,184,0.34)"; cx.lineWidth = r * 0.34; cx.stroke(); cx.beginPath(); cx.arc(0, 0, r * 1.72, Math.PI, Math.PI * 2); cx.strokeStyle = "rgba(195,180,152,0.22)"; cx.lineWidth = r * 0.14; cx.stroke(); cx.restore(); }
+  const atm = cx.createRadialGradient(0, 0, r * 0.86, 0, 0, r * 1.32); atm.addColorStop(0, rimColor); atm.addColorStop(1, "rgba(0,0,0,0)"); cx.fillStyle = atm; cx.beginPath(); cx.arc(0, 0, r * 1.32, 0, Math.PI * 2); cx.fill();
   const lx = Math.cos(lightAngle) * r * 0.48, ly = Math.sin(lightAngle) * r * 0.48;
-  const sphere = cx.createRadialGradient(lx, ly, r * 0.08, 0, 0, r * 1.05);
-  bodyStops.forEach(([pos, col]) => sphere.addColorStop(pos, col));
-  cx.fillStyle = sphere; cx.beginPath(); cx.arc(0, 0, r, 0, Math.PI * 2); cx.fill();
-
+  const sphere = cx.createRadialGradient(lx, ly, r * 0.08, 0, 0, r * 1.05); bodyStops.forEach(([pos, col]) => sphere.addColorStop(pos, col)); cx.fillStyle = sphere; cx.beginPath(); cx.arc(0, 0, r, 0, Math.PI * 2); cx.fill();
   cx.save(); cx.beginPath(); cx.arc(0, 0, r, 0, Math.PI * 2); cx.clip();
-  for (let b = -3; b <= 3; b++) {
-    cx.fillStyle = b % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.09)";
-    cx.fillRect(-r, b * r * 0.24 + Math.sin(spaceTime * 0.2 + b) * 2, r * 2, r * 0.11);
-  }
-  const sh = cx.createRadialGradient(-lx * 1.15, -ly * 1.15, r * 0.1, -lx * 0.85, -ly * 0.85, r * 1.3);
-  sh.addColorStop(0, "rgba(0,0,0,0.92)"); sh.addColorStop(0.55, "rgba(0,0,0,0.52)"); sh.addColorStop(1, "rgba(0,0,0,0)");
-  cx.fillStyle = sh; cx.fillRect(-r, -r, r * 2, r * 2); cx.restore();
-
-  if (hasRing) {
-    cx.save(); cx.rotate(-0.34); cx.scale(1, 0.28);
-    cx.beginPath(); cx.arc(0, 0, r * 2.05, 0, Math.PI); cx.strokeStyle = "rgba(242,226,196,0.44)"; cx.lineWidth = r * 0.34; cx.stroke();
-    cx.beginPath(); cx.arc(0, 0, r * 1.66, 0, Math.PI); cx.strokeStyle = "rgba(180,160,130,0.28)"; cx.lineWidth = r * 0.12; cx.stroke();
-    cx.restore();
-  }
+  for (let b = -3; b <= 3; b++) { cx.fillStyle = b % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.09)"; cx.fillRect(-r, b * r * 0.24 + Math.sin(spaceTime * 0.2 + b) * 2, r * 2, r * 0.11); }
+  const sh = cx.createRadialGradient(-lx * 1.15, -ly * 1.15, r * 0.1, -lx * 0.85, -ly * 0.85, r * 1.3); sh.addColorStop(0, "rgba(0,0,0,0.92)"); sh.addColorStop(0.55, "rgba(0,0,0,0.52)"); sh.addColorStop(1, "rgba(0,0,0,0)"); cx.fillStyle = sh; cx.fillRect(-r, -r, r * 2, r * 2); cx.restore();
+  if (hasRing) { cx.save(); cx.rotate(-0.34); cx.scale(1, 0.28); cx.beginPath(); cx.arc(0, 0, r * 2.05, 0, Math.PI); cx.strokeStyle = "rgba(242,226,196,0.44)"; cx.lineWidth = r * 0.34; cx.stroke(); cx.beginPath(); cx.arc(0, 0, r * 1.66, 0, Math.PI); cx.strokeStyle = "rgba(180,160,130,0.28)"; cx.lineWidth = r * 0.12; cx.stroke(); cx.restore(); }
   cx.restore();
 }
-
-function sizeSky() {
-  const d = Math.min(devicePixelRatio || 1, 2);
-  W = innerWidth; H = innerHeight;
-  cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
-  makeStars();
-}
+function sizeSky() { const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); makeStars(); }
 function drawSky() {
   if (!still) spaceTime += 0.008;
   cx.fillStyle = "#000000"; cx.fillRect(0, 0, W, H);
   drawGalaxy(W * 0.16 + Math.sin(spaceTime * 0.08) * 28, H * 0.24 + Math.cos(spaceTime * 0.06) * 14, Math.min(180, W * 0.17), Math.min(72, H * 0.1), -0.42, spaceTime * 0.04, "rgba(147,197,253,0.16)", "rgba(99,102,241,0.06)");
   drawGalaxy(W * 0.84 + Math.cos(spaceTime * 0.07) * 24, H * 0.72 + Math.sin(spaceTime * 0.05) * 12, Math.min(145, W * 0.13), Math.min(58, H * 0.08), 0.36, -spaceTime * 0.035, "rgba(244,114,182,0.14)", "rgba(139,92,246,0.05)");
-  for (const s of stars) {
-    if (!still) { s.p += s.s; s.x += s.vx; s.y += s.vy; if (s.x < -4) s.x = W + 4; if (s.y > H + 4) s.y = -4; }
-    cx.globalAlpha = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(s.p));
-    cx.fillStyle = s.color; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, Math.PI * 2); cx.fill();
-  }
+  for (const s of stars) { if (!still) { s.p += s.s; s.x += s.vx; s.y += s.vy; if (s.x < -4) s.x = W + 4; if (s.y > H + 4) s.y = -4; } cx.globalAlpha = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(s.p)); cx.fillStyle = s.color; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, Math.PI * 2); cx.fill(); }
   cx.globalAlpha = 1;
   drawPlanet(((W * 0.82 - spaceTime * 2.2) % (W + 260) + (W + 260)) % (W + 260) - 130, H * 0.24 + Math.sin(spaceTime * 0.18) * 18, Math.min(46, Math.max(24, W * 0.032)), -2.3, [[0, "#F5E4C3"], [0.42, "#C9A87C"], [0.78, "#6E5238"], [1, "#18100A"]], "rgba(253,224,171,0.22)", true);
   drawPlanet(((W * 0.14 + spaceTime * 1.45) % (W + 200) + (W + 200)) % (W + 200) - 100, H * 0.68 + Math.cos(spaceTime * 0.15) * 20, Math.min(34, Math.max(18, W * 0.024)), -0.9, [[0, "#BAE6FD"], [0.38, "#1D4ED8"], [0.78, "#0B1F4E"], [1, "#020617"]], "rgba(96,165,250,0.34)", false);
@@ -1151,71 +1031,34 @@ function drawSky() {
 }
 sizeSky(); addEventListener("resize", sizeSky); requestAnimationFrame(drawSky);
 
-/* ---------- Mathematically Overlap-Free 5-Pill 3D Orbit + 20 Cycling Prompts ---------- */
-const orbitStage = $("orbitStage");
-const orbitPills = Array.from(document.querySelectorAll(".orbit-pill"));
+/* ---------- Mathematically Overlap-Free 5-Pill 3D Orbit ---------- */
+const orbitStage = $("orbitStage"), orbitPills = Array.from(document.querySelectorAll(".orbit-pill"));
 let orbitAngle = 0, orbitPaused = false, poolCursor = 0;
-
 function assignOrbitPrompts(animate = false) {
   orbitPills.forEach((pill, idx) => {
     const item = SUGGESTION_POOL[(poolCursor + idx) % SUGGESTION_POOL.length];
-    if (animate) {
-      pill.classList.add("swapping");
-      setTimeout(() => {
-        pill.textContent = item.short;
-        pill.dataset.prompt = item.prompt;
-        pill.title = item.prompt;
-        pill.classList.remove("swapping");
-      }, 300);
-    } else {
-      pill.textContent = item.short;
-      pill.dataset.prompt = item.prompt;
-      pill.title = item.prompt;
-    }
+    if (animate) { pill.classList.add("swapping"); setTimeout(() => { pill.textContent = item.short; pill.dataset.prompt = item.prompt; pill.title = item.prompt; pill.classList.remove("swapping"); }, 300); }
+    else { pill.textContent = item.short; pill.dataset.prompt = item.prompt; pill.title = item.prompt; }
   });
 }
 assignOrbitPrompts(false);
-
-setInterval(() => {
-  if (orbitPaused || $("hero").classList.contains("hidden")) return;
-  poolCursor = (poolCursor + orbitPills.length) % SUGGESTION_POOL.length;
-  assignOrbitPrompts(true);
-}, 8500);
-
+setInterval(() => { if (orbitPaused || $("hero").classList.contains("hidden")) return; poolCursor = (poolCursor + orbitPills.length) % SUGGESTION_POOL.length; assignOrbitPrompts(true); }, 8500);
 orbitPills.forEach((pill) => {
   pill.addEventListener("mouseenter", () => { orbitPaused = true; });
   pill.addEventListener("mouseleave", () => { orbitPaused = false; });
   pill.addEventListener("focus", () => { orbitPaused = true; });
   pill.addEventListener("blur", () => { orbitPaused = false; });
-  pill.onclick = () => {
-    const p = pill.dataset.prompt;
-    if (!p) return;
-    $("inp").value = p;
-    autosize();
-    $("form").requestSubmit();
-  };
+  pill.onclick = () => { const p = pill.dataset.prompt; if (!p) return; $("inp").value = p; autosize(); $("form").requestSubmit(); };
 });
-
 function animateOrbits() {
   if (!$("hero").classList.contains("hidden") && orbitStage.offsetWidth > 0) {
     if (!orbitPaused && !still) orbitAngle += 0.0036;
-    const sw = orbitStage.offsetWidth;
-    const sh = orbitStage.offsetHeight;
-    const isNarrow = innerWidth < 640;
-    const rx = isNarrow ? Math.min(168, sw * 0.40) : Math.min(410, sw * 0.42);
-    const ry = isNarrow ? Math.min(92, sh * 0.36) : Math.min(118, sh * 0.36);
-    const count = orbitPills.length;
-
+    const sw = orbitStage.offsetWidth, sh = orbitStage.offsetHeight, isNarrow = innerWidth < 640;
+    const rx = isNarrow ? Math.min(168, sw * 0.40) : Math.min(410, sw * 0.42), ry = isNarrow ? Math.min(92, sh * 0.36) : Math.min(118, sh * 0.36);
     orbitPills.forEach((pill, idx) => {
-      // Evenly spaced at 72° (2π / 5) — zero overlap at every point of the orbit
-      const a = orbitAngle + (idx * Math.PI * 2) / count;
-      const x = Math.cos(a) * rx;
-      const y = Math.sin(a) * ry;
-      const front = Math.sin(a);
-      const scale = 0.86 + front * 0.14;
-      pill.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-      pill.style.opacity = front < -0.15 ? "0.66" : (0.9 + front * 0.1).toFixed(2);
-      pill.style.zIndex = front >= 0 ? "8" : "2";
+      const a = orbitAngle + (idx * Math.PI * 2) / orbitPills.length, front = Math.sin(a), scale = 0.86 + front * 0.14;
+      pill.style.transform = `translate(-50%,-50%) translate(${(Math.cos(a) * rx).toFixed(1)}px,${(front * ry).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+      pill.style.opacity = front < -0.15 ? "0.66" : (0.9 + front * 0.1).toFixed(2); pill.style.zIndex = front >= 0 ? "8" : "2";
     });
   }
   requestAnimationFrame(animateOrbits);
@@ -1223,188 +1066,92 @@ function animateOrbits() {
 requestAnimationFrame(animateOrbits);
 
 /* ---------- Falling Snow Everywhere + Chat-Bar Pile ---------- */
-const snowCv = $("snow"), snowCx = snowCv.getContext("2d");
-const boxSnowCv = $("boxSnow"), boxSnowCx = boxSnowCv.getContext("2d");
-const chatBox = $("chatBox");
+const snowCv = $("snow"), snowCx = snowCv.getContext("2d"), boxSnowCv = $("boxSnow"), boxSnowCx = boxSnowCv.getContext("2d"), chatBox = $("chatBox");
 let snowFlakes = [], pile = [], shedFlakes = [], boxW = 0, boxPadX = 24, boxTopY = 22, boxCanvasW = 0, boxCanvasH = 112;
 const MAX_PILE_H = 12;
-
 function isChatBarUncovered() {
   if (!$("login").classList.contains("hidden") || !$("kmodal").classList.contains("hidden") || !$("pricingModal").classList.contains("hidden") || !$("market").classList.contains("hidden") || !$("projects").classList.contains("hidden")) return false;
-  if (document.body.classList.contains("side") && innerWidth < 900) return false;
-  return true;
+  return !(document.body.classList.contains("side") && innerWidth < 900);
 }
-function makeFlake(randomY = false) {
-  return { x: Math.random() * innerWidth, y: randomY ? Math.random() * innerHeight : -8 - Math.random() * 40, r: 1.0 + Math.random() * 2.1, vy: 0.65 + Math.random() * 1.15, vx: (Math.random() - 0.5) * 0.3, swayP: Math.random() * Math.PI * 2, swayS: 0.014 + Math.random() * 0.022, swayA: 0.25 + Math.random() * 0.5, alpha: 0.4 + Math.random() * 0.45 };
-}
-function sizeSnow() {
-  const d = Math.min(devicePixelRatio || 1, 2);
-  snowCv.width = innerWidth * d; snowCv.height = innerHeight * d;
-  snowCx.setTransform(d, 0, 0, d, 0, 0);
-  const target = Math.min(110, Math.max(38, Math.floor((innerWidth * innerHeight) / 16000)));
-  if (snowFlakes.length < target) while (snowFlakes.length < target) snowFlakes.push(makeFlake(true));
-  else snowFlakes.length = target;
-}
+function makeFlake(ry = false) { return { x: Math.random() * innerWidth, y: ry ? Math.random() * innerHeight : -8 - Math.random() * 40, r: 1.0 + Math.random() * 2.1, vy: 0.65 + Math.random() * 1.15, vx: (Math.random() - 0.5) * 0.3, swayP: Math.random() * Math.PI * 2, swayS: 0.014 + Math.random() * 0.022, swayA: 0.25 + Math.random() * 0.5, alpha: 0.4 + Math.random() * 0.45 }; }
+function sizeSnow() { const d = Math.min(devicePixelRatio || 1, 2); snowCv.width = innerWidth * d; snowCv.height = innerHeight * d; snowCx.setTransform(d, 0, 0, d, 0, 0); const t = Math.min(110, Math.max(38, Math.floor((innerWidth * innerHeight) / 16000))); while (snowFlakes.length < t) snowFlakes.push(makeFlake(true)); snowFlakes.length = t; }
 function sizeBoxSnow() {
-  const r = chatBox.getBoundingClientRect();
-  if (!r.width) return;
-  const d = Math.min(devicePixelRatio || 1, 2);
-  boxPadX = innerWidth <= 480 ? 12 : 24;
-  boxW = r.width; boxCanvasW = boxW + boxPadX * 2;
-  boxSnowCv.width = boxCanvasW * d; boxSnowCv.height = boxCanvasH * d;
-  boxSnowCx.setTransform(d, 0, 0, d, 0, 0);
+  const r = chatBox.getBoundingClientRect(); if (!r.width) return;
+  const d = Math.min(devicePixelRatio || 1, 2); boxPadX = innerWidth <= 480 ? 12 : 24; boxW = r.width; boxCanvasW = boxW + boxPadX * 2;
+  boxSnowCv.width = boxCanvasW * d; boxSnowCv.height = boxCanvasH * d; boxSnowCx.setTransform(d, 0, 0, d, 0, 0);
   const nb = Math.max(40, Math.floor((boxW - 24) / 4));
-  if (pile.length !== nb) {
-    const prev = pile;
-    pile = new Array(nb).fill(0).map((_, i) => prev.length ? prev[Math.min(prev.length - 1, Math.floor((i / nb) * prev.length))] : Math.min(1, Math.min(i, nb - 1 - i) / Math.max(1, nb * 0.12)) * (1.2 + Math.sin(i * 0.35) * 0.45));
-  }
+  if (pile.length !== nb) { const prev = pile; pile = new Array(nb).fill(0).map((_, i) => prev.length ? prev[Math.min(prev.length - 1, Math.floor((i / nb) * prev.length))] : Math.min(1, Math.min(i, nb - 1 - i) / Math.max(1, nb * 0.12)) * (1.2 + Math.sin(i * 0.35) * 0.45)); }
 }
-function spawnShed(lx, ly, vxDir, count = 1) {
-  for (let k = 0; k < count; k++) shedFlakes.push({ x: lx + (Math.random() - 0.5) * 5, y: ly + Math.random() * 2, vx: vxDir * (0.35 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.4, vy: 0.45 + Math.random() * 0.9, r: 1.4 + Math.random() * 2.0, alpha: 0.9 });
-}
-function shedBurst() {
-  if (!pile.length || !boxW) return;
-  const uw = boxW - 24;
-  for (let k = 0; k < 14; k++) {
-    const idx = Math.floor(Math.random() * pile.length);
-    if (pile[idx] > 1.2) { spawnShed(boxPadX + 12 + (idx / Math.max(1, pile.length - 1)) * uw, boxTopY - pile[idx] * 0.4, idx < pile.length * 0.5 ? -0.7 : 0.7, 1); pile[idx] = Math.max(0.4, pile[idx] - 0.9); }
-  }
-}
+function spawnShed(lx, ly, vxDir, count = 1) { for (let k = 0; k < count; k++) shedFlakes.push({ x: lx + (Math.random() - 0.5) * 5, y: ly + Math.random() * 2, vx: vxDir * (0.35 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.4, vy: 0.45 + Math.random() * 0.9, r: 1.4 + Math.random() * 2.0, alpha: 0.9 }); }
+function shedBurst() { if (!pile.length || !boxW) return; const uw = boxW - 24; for (let k = 0; k < 14; k++) { const idx = Math.floor(Math.random() * pile.length); if (pile[idx] > 1.2) { spawnShed(boxPadX + 12 + (idx / Math.max(1, pile.length - 1)) * uw, boxTopY - pile[idx] * 0.4, idx < pile.length * 0.5 ? -0.7 : 0.7, 1); pile[idx] = Math.max(0.4, pile[idx] - 0.9); } } }
 function stepSnow() {
-  const w = innerWidth, h = innerHeight;
-  snowCx.clearRect(0, 0, w, h);
-  const uncovered = isChatBarUncovered();
-  const rect = uncovered ? chatBox.getBoundingClientRect() : null;
-  const canLand = uncovered && rect && rect.width > 40 && pile.length > 0;
+  const w = innerWidth, h = innerHeight; snowCx.clearRect(0, 0, w, h);
+  const uncovered = isChatBarUncovered(), rect = uncovered ? chatBox.getBoundingClientRect() : null, canLand = uncovered && rect && rect.width > 40 && pile.length > 0;
   const uL = canLand ? rect.left + 12 : 0, uR = canLand ? rect.right - 12 : 0, uW = Math.max(1, uR - uL);
-
   for (let i = 0; i < snowFlakes.length; i++) {
-    const f = snowFlakes[i];
-    f.swayP += f.swayS; f.x += f.vx + Math.sin(f.swayP) * f.swayA; f.y += f.vy;
-    if (canLand && f.x >= uL && f.x <= uR) {
-      const idx = Math.max(0, Math.min(pile.length - 1, Math.floor(((f.x - uL) / uW) * pile.length)));
-      if (f.y >= rect.top - pile[idx] * 0.85 - 1 && f.y <= rect.top + 8) {
-        const gain = 0.48 + f.r * 0.25;
-        pile[idx] += gain;
-        if (idx > 0) pile[idx - 1] += gain * 0.55;
-        if (idx < pile.length - 1) pile[idx + 1] += gain * 0.55;
-        snowFlakes[i] = makeFlake(false); continue;
-      }
-    }
+    const f = snowFlakes[i]; f.swayP += f.swayS; f.x += f.vx + Math.sin(f.swayP) * f.swayA; f.y += f.vy;
+    if (canLand && f.x >= uL && f.x <= uR) { const idx = Math.max(0, Math.min(pile.length - 1, Math.floor(((f.x - uL) / uW) * pile.length))); if (f.y >= rect.top - pile[idx] * 0.85 - 1 && f.y <= rect.top + 8) { const g = 0.48 + f.r * 0.25; pile[idx] += g; if (idx > 0) pile[idx - 1] += g * 0.55; if (idx < pile.length - 1) pile[idx + 1] += g * 0.55; snowFlakes[i] = makeFlake(false); continue; } }
     if (f.y > h + 8) { snowFlakes[i] = makeFlake(false); continue; }
     if (f.x < -10) f.x = w + 8; if (f.x > w + 10) f.x = -8;
-    snowCx.globalAlpha = f.alpha; snowCx.fillStyle = "#F0F9FF";
-    snowCx.beginPath(); snowCx.arc(f.x, f.y, f.r, 0, 6.283); snowCx.fill();
+    snowCx.globalAlpha = f.alpha; snowCx.fillStyle = "#F0F9FF"; snowCx.beginPath(); snowCx.arc(f.x, f.y, f.r, 0, 6.283); snowCx.fill();
   }
   snowCx.globalAlpha = 1;
-
   if (boxW > 0 && pile.length > 0) {
     boxSnowCx.clearRect(0, 0, boxCanvasW, boxCanvasH);
     const spanW = boxW - 24, stepX = spanW / Math.max(1, pile.length - 1);
     for (let i = 0; i < pile.length; i++) {
       const de = Math.min(i, pile.length - 1 - i), cap = de < 7 ? MAX_PILE_H * (0.28 + de * 0.1) : MAX_PILE_H;
       if (pile[i] > cap) { pile[i] -= (pile[i] - cap) * 0.35; if (Math.random() < 0.24) spawnShed(boxPadX + 12 + i * stepX, boxTopY - pile[i] * 0.5, i < pile.length * 0.5 ? -0.65 : 0.65, 1); }
-      if (i < pile.length - 1) {
-        const diff = pile[i] - pile[i + 1];
-        if (diff > 0.65) { pile[i] -= diff * 0.22; pile[i + 1] += diff * 0.22; }
-        else if (diff < -0.65) { pile[i + 1] -= (-diff) * 0.22; pile[i] += (-diff) * 0.22; }
-      }
+      if (i < pile.length - 1) { const diff = pile[i] - pile[i + 1]; if (diff > 0.65) { pile[i] -= diff * 0.22; pile[i + 1] += diff * 0.22; } else if (diff < -0.65) { pile[i + 1] -= (-diff) * 0.22; pile[i] += (-diff) * 0.22; } }
     }
     if (pile[0] + pile[1] + pile[2] > 4.2 && Math.random() < 0.18) { pile[0] = Math.max(0.2, pile[0] - 0.6); spawnShed(boxPadX + 10, boxTopY + 2, -0.95, 1); }
     if (pile[pile.length - 1] + pile[pile.length - 2] + pile[pile.length - 3] > 4.2 && Math.random() < 0.18) { pile[pile.length - 1] = Math.max(0.2, pile[pile.length - 1] - 0.6); spawnShed(boxPadX + boxW - 10, boxTopY + 2, 0.95, 1); }
-
-    boxSnowCx.save(); boxSnowCx.beginPath();
-    boxSnowCx.moveTo(boxPadX + 11, boxTopY + 1.5);
-    for (let i = 0; i < pile.length; i++) {
-      const px = boxPadX + 12 + i * stepX, py = boxTopY - pile[i];
-      if (i === 0) boxSnowCx.lineTo(px, py);
-      else { const prevX = boxPadX + 12 + (i - 1) * stepX, prevY = boxTopY - pile[i - 1]; boxSnowCx.quadraticCurveTo(prevX, prevY, (prevX + px) * 0.5, (prevY + py) * 0.5); }
-    }
+    boxSnowCx.save(); boxSnowCx.beginPath(); boxSnowCx.moveTo(boxPadX + 11, boxTopY + 1.5);
+    for (let i = 0; i < pile.length; i++) { const px = boxPadX + 12 + i * stepX, py = boxTopY - pile[i]; if (i === 0) boxSnowCx.lineTo(px, py); else { const prevX = boxPadX + 12 + (i - 1) * stepX, prevY = boxTopY - pile[i - 1]; boxSnowCx.quadraticCurveTo(prevX, prevY, (prevX + px) * 0.5, (prevY + py) * 0.5); } }
     boxSnowCx.lineTo(boxPadX + boxW - 11, boxTopY + 1.5);
     for (let i = pile.length - 1; i >= 0; i--) boxSnowCx.lineTo(boxPadX + 12 + i * stepX, boxTopY + 1.8 + Math.min(3.5, pile[i] * 0.25) + Math.sin(i * 0.7) * 0.8);
     boxSnowCx.closePath();
-    const grad = boxSnowCx.createLinearGradient(0, boxTopY - MAX_PILE_H, 0, boxTopY + 6);
-    grad.addColorStop(0, "rgba(255,255,255,0.98)"); grad.addColorStop(0.65, "rgba(232,246,255,0.92)"); grad.addColorStop(1, "rgba(186,230,253,0.82)");
+    const grad = boxSnowCx.createLinearGradient(0, boxTopY - MAX_PILE_H, 0, boxTopY + 6); grad.addColorStop(0, "rgba(255,255,255,0.98)"); grad.addColorStop(0.65, "rgba(232,246,255,0.92)"); grad.addColorStop(1, "rgba(186,230,253,0.82)");
     boxSnowCx.shadowColor = "rgba(224,242,254,0.45)"; boxSnowCx.shadowBlur = 7; boxSnowCx.fillStyle = grad; boxSnowCx.fill(); boxSnowCx.restore();
-
-    for (let i = shedFlakes.length - 1; i >= 0; i--) {
-      const sf = shedFlakes[i]; sf.vy += 0.055; sf.vx *= 0.99; sf.x += sf.vx; sf.y += sf.vy; sf.alpha -= 0.012;
-      if (sf.y > boxCanvasH + 4 || sf.alpha <= 0.02) { shedFlakes.splice(i, 1); continue; }
-      boxSnowCx.globalAlpha = sf.alpha; boxSnowCx.fillStyle = "#F0F9FF";
-      boxSnowCx.beginPath(); boxSnowCx.arc(sf.x, sf.y, sf.r, 0, 6.283); boxSnowCx.fill();
-    }
+    for (let i = shedFlakes.length - 1; i >= 0; i--) { const sf = shedFlakes[i]; sf.vy += 0.055; sf.vx *= 0.99; sf.x += sf.vx; sf.y += sf.vy; sf.alpha -= 0.012; if (sf.y > boxCanvasH + 4 || sf.alpha <= 0.02) { shedFlakes.splice(i, 1); continue; } boxSnowCx.globalAlpha = sf.alpha; boxSnowCx.fillStyle = "#F0F9FF"; boxSnowCx.beginPath(); boxSnowCx.arc(sf.x, sf.y, sf.r, 0, 6.283); boxSnowCx.fill(); }
     boxSnowCx.globalAlpha = 1;
   }
   requestAnimationFrame(stepSnow);
 }
-sizeSnow(); sizeBoxSnow();
-addEventListener("resize", () => { sizeSnow(); sizeBoxSnow(); });
+sizeSnow(); sizeBoxSnow(); addEventListener("resize", () => { sizeSnow(); sizeBoxSnow(); });
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(sizeBoxSnow).observe(chatBox);
 requestAnimationFrame(stepSnow);
-  /* ---------- State & Resume Persistence ---------- */
+
+/* ---------- State & Resume Persistence ---------- */
 let user = null, hydratedUid = null, convs = [], activeId = null, busy = false, mode = "Medium", webOn = false, chatModeOn = false;
 let viewFilter = "all", chatQuery = "", memories = [], memoryMax = 60, memLoaded = false, memLoading = false, memError = "", memRefreshTimer = null;
 let pendingAtts = [], pendingUpdate = false, authResolved = false, activeAbortCtrl = null, userStopped = false, activeReadBtn = null;
-let resolveAuthReady;
-const authReady = new Promise((r) => { resolveAuthReady = r; });
+let resolveAuthReady; const authReady = new Promise((r) => { resolveAuthReady = r; });
 
 const uidForStorage = () => (user ? user.uid : (hydratedUid || "guest"));
-const key = () => "libra_convs_v4_" + uidForStorage();
-const themeKey = () => "libra_theme_" + uidForStorage();
-const resumeKey = () => "libra_resume_" + uidForStorage();
-const intKey = () => "libra_interests_" + uidForStorage();
-const projKey = () => "libra_projects_" + uidForStorage();
-const load = () => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key())) || [];
-    return Array.isArray(raw) ? raw.map((c, idx) => ({ ...c, updatedAt: c.updatedAt || Number(String(c.id || "").replace(/\D/g, "")) || (Date.now() - idx * 60000) })) : [];
-  } catch (_) { return []; }
-};
+const key = () => "libra_convs_v4_" + uidForStorage(), themeKey = () => "libra_theme_" + uidForStorage(), resumeKey = () => "libra_resume_" + uidForStorage(), intKey = () => "libra_interests_" + uidForStorage(), projKey = () => "libra_projects_" + uidForStorage();
+const load = () => { try { const raw = JSON.parse(localStorage.getItem(key())) || []; return Array.isArray(raw) ? raw.map((c, idx) => ({ ...c, updatedAt: c.updatedAt || Number(String(c.id || "").replace(/\D/g, "")) || (Date.now() - idx * 60000) })) : []; } catch (_) { return []; } };
 const save = () => { try { localStorage.setItem(key(), JSON.stringify(convs.slice(0, 80))); } catch (_) {} };
 const toBottom = () => scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
-const inp = $("inp");
-let saveResumeTimer = null;
-function saveResumeState() {
-  if (!user && !hydratedUid) return;
-  try { localStorage.setItem(resumeKey(), JSON.stringify({ activeId, scrollY: window.scrollY || 0, draft: inp ? inp.value : "", mode, activeModel, webOn, chatModeOn, viewFilter, savedAt: Date.now() })); } catch (_) {}
-}
+const inp = $("inp"); let saveResumeTimer = null;
+function saveResumeState() { if (!user && !hydratedUid) return; try { localStorage.setItem(resumeKey(), JSON.stringify({ activeId, scrollY: window.scrollY || 0, draft: inp ? inp.value : "", mode, activeModel, webOn, chatModeOn, viewFilter, savedAt: Date.now() })); } catch (_) {} }
 function scheduleSaveResume() { clearTimeout(saveResumeTimer); saveResumeTimer = setTimeout(saveResumeState, 180); }
-addEventListener("scroll", scheduleSaveResume, { passive: true });
-addEventListener("beforeunload", saveResumeState);
-addEventListener("pagehide", saveResumeState);
+addEventListener("scroll", scheduleSaveResume, { passive: true }); addEventListener("beforeunload", saveResumeState); addEventListener("pagehide", saveResumeState);
 
-function applyMode(m) {
-  const btn = document.querySelector(`#modes button[data-m="${m}"]`);
-  if (!btn) return;
-  document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === btn));
-  mode = btn.dataset.m; $("cap").textContent = btn.dataset.c;
-  document.documentElement.style.setProperty("--tilt", btn.dataset.a + "deg");
-  document.body.classList.toggle("cel", mode === "Celestial");
-}
-function applyModel(modelName) {
-  const btn = document.querySelector(`#mpop button[data-model="${modelName}"]`);
-  if (!btn) return;
-  activeModel = modelName; $("mlabel").textContent = activeModel;
-  mpop.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === btn));
-}
+function applyMode(m) { const btn = document.querySelector(`#modes button[data-m="${m}"]`); if (!btn) return; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === btn)); mode = btn.dataset.m; $("cap").textContent = btn.dataset.c; document.documentElement.style.setProperty("--tilt", btn.dataset.a + "deg"); document.body.classList.toggle("cel", mode === "Celestial"); }
+function applyModel(modelName) { const btn = document.querySelector(`#mpop button[data-model="${modelName}"]`); if (!btn) return; activeModel = modelName; $("mlabel").textContent = activeModel; mpop.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === btn)); }
 function restoreResumeState() {
-  let st = null;
-  try { st = JSON.parse(localStorage.getItem(resumeKey())); } catch (_) {}
+  let st = null; try { st = JSON.parse(localStorage.getItem(resumeKey())); } catch (_) {}
   if (!st) { showHero(); renderHist(); return; }
-  if (st.mode) applyMode(st.mode);
-  if (st.activeModel) applyModel(st.activeModel);
+  if (st.mode) applyMode(st.mode); if (st.activeModel) applyModel(st.activeModel);
   if (typeof st.webOn === "boolean") { webOn = st.webOn; webBtn.classList.toggle("on", webOn); }
   if (typeof st.chatModeOn === "boolean") { chatModeOn = st.chatModeOn; chatModeBtn.classList.toggle("on", chatModeOn); }
   if (typeof st.viewFilter === "string") { viewFilter = st.viewFilter; document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on")); if (viewFilter === "archived") $("navArchived").classList.add("on"); }
   if (typeof st.draft === "string" && st.draft) { inp.value = st.draft; autosize(); }
   if (st.activeId && convs.some((c) => c.id === st.activeId)) {
-    activeId = st.activeId;
-    const c = convs.find((z) => z.id === activeId);
-    $("thread").innerHTML = ""; showThread();
-    c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
-    renderHist();
-    const targetY = Number(st.scrollY) || 0;
-    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: targetY, behavior: "auto" })));
+    activeId = st.activeId; const c = convs.find((z) => z.id === activeId);
+    $("thread").innerHTML = ""; showThread(); c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m)); renderHist();
+    const targetY = Number(st.scrollY) || 0; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: targetY, behavior: "auto" })));
   } else { activeId = null; showHero(); renderHist(); }
 }
 
@@ -1415,43 +1162,31 @@ function formatWait(seconds) { const s = Math.max(60, Math.round(Number(seconds)
 
 /* ---------- Theme ---------- */
 const THEMES = ["violet", "blue", "red", "green", "gold", "mono"];
-function applyTheme(t) {
-  const valid = THEMES.includes(t) ? t : "violet";
-  THEMES.forEach((x) => document.body.classList.remove("theme-" + x));
-  document.body.classList.add("theme-" + valid);
-  document.querySelectorAll(".sw").forEach((s) => s.classList.toggle("on", s.dataset.theme === valid));
-  try { localStorage.setItem(themeKey(), valid); } catch (_) {}
-}
+function applyTheme(t) { const valid = THEMES.includes(t) ? t : "violet"; THEMES.forEach((x) => document.body.classList.remove("theme-" + x)); document.body.classList.add("theme-" + valid); document.querySelectorAll(".sw").forEach((s) => s.classList.toggle("on", s.dataset.theme === valid)); try { localStorage.setItem(themeKey(), valid); } catch (_) {} }
 document.querySelectorAll(".sw").forEach((s) => { s.onclick = () => applyTheme(s.dataset.theme); });
-const thmBtn = $("thmBtn"), thmPop = $("thmPop");
-thmBtn.onclick = (e) => { e.stopPropagation(); thmPop.classList.toggle("open"); };
-document.addEventListener("click", (e) => { if (!thmPop.contains(e.target) && e.target !== thmBtn) thmPop.classList.remove("open"); });
+const thmBtn = $("thmBtn"), thmPop = $("thmPop"); thmBtn.onclick = (e) => { e.stopPropagation(); thmPop.classList.toggle("open"); }; document.addEventListener("click", (e) => { if (!thmPop.contains(e.target) && e.target !== thmBtn) thmPop.classList.remove("open"); });
 
-/* ---------- Sidebar Open / Collapse (Google AI Studio style) ---------- */
+/* ---------- Sidebar Open / Collapse ---------- */
 if (innerWidth >= 900) document.body.classList.add("side");
 function setSideLock() { document.body.style.overflow = (document.body.classList.contains("side") && innerWidth < 900) ? "hidden" : ""; }
 $("menu").onclick = () => { document.body.classList.add("side"); setSideLock(); };
 $("bk").onclick = () => { document.body.classList.remove("side"); setSideLock(); };
 $("sideClose").onclick = () => { document.body.classList.remove("side"); setSideLock(); };
-let wasWide = innerWidth >= 900;
-addEventListener("resize", () => { const isWide = innerWidth >= 900; if (isWide !== wasWide) { document.body.classList.toggle("side", isWide); wasWide = isWide; } setSideLock(); });
+let wasWide = innerWidth >= 900; addEventListener("resize", () => { const isWide = innerWidth >= 900; if (isWide !== wasWide) { document.body.classList.toggle("side", isWide); wasWide = isWide; } setSideLock(); });
 
-/* ---------- Modes, Web Toggle, Chat Mode Toggle, Model Picker ---------- */
+/* ---------- Modes, Web, Chat Mode, Model Picker ---------- */
 document.querySelectorAll("#modes button").forEach((b) => { b.onclick = () => { applyMode(b.dataset.m); saveResumeState(); }; });
 const webBtn = $("webBtn"), chatModeBtn = $("chatModeBtn");
 webBtn.onclick = () => { webOn = !webOn; webBtn.classList.toggle("on", webOn); saveResumeState(); };
 chatModeBtn.onclick = () => { chatModeOn = !chatModeOn; chatModeBtn.classList.toggle("on", chatModeOn); saveResumeState(); };
-
-let activeModel = "Omni+";
-const mpop = $("mpop"), mbtn = $("mbtn");
+let activeModel = "Omni+"; const mpop = $("mpop"), mbtn = $("mbtn");
 function setPop(open) { mpop.classList.toggle("open", open); mbtn.classList.toggle("open", open); mbtn.setAttribute("aria-expanded", open ? "true" : "false"); }
 mbtn.onclick = (e) => { e.stopPropagation(); setPop(!mpop.classList.contains("open")); };
 mpop.querySelectorAll("button").forEach((o) => { o.onclick = () => { applyModel(o.dataset.model); setPop(false); saveResumeState(); }; });
 document.addEventListener("click", (e) => { if (!$("mdl").contains(e.target)) setPop(false); });
 
 /* ---------- Attachments ---------- */
-const plusBtn = $("plusBtn"), attPop = $("attPop"), attPreview = $("attPreview"), attErr = $("attErr");
-let attErrTimer = null;
+const plusBtn = $("plusBtn"), attPop = $("attPop"), attPreview = $("attPreview"), attErr = $("attErr"); let attErrTimer = null;
 function showAttErr(msg) { attErr.textContent = msg; attErr.classList.remove("hidden"); clearTimeout(attErrTimer); attErrTimer = setTimeout(() => attErr.classList.add("hidden"), 4500); }
 function setAttPop(open) { attPop.classList.toggle("open", open); plusBtn.classList.toggle("open", open); plusBtn.setAttribute("aria-expanded", open ? "true" : "false"); }
 plusBtn.onclick = (e) => { e.stopPropagation(); setAttPop(!attPop.classList.contains("open")); };
@@ -1459,12 +1194,7 @@ $("pickImgBtn").onclick = () => { setAttPop(false); $("fileImg").click(); };
 $("pickDocBtn").onclick = () => { setAttPop(false); $("fileDoc").click(); };
 $("pickCamBtn").onclick = () => { setAttPop(false); $("fileCam").click(); };
 document.addEventListener("click", (e) => { if (!$("attWrap").contains(e.target)) setAttPop(false); });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    stopSpeaking(); setPop(false); setAttPop(false); thmPop.classList.remove("open"); closeRowMenu();
-    $("pricingModal").classList.add("hidden"); $("kmodal").classList.add("hidden"); $("market").classList.add("hidden"); $("projects").classList.add("hidden");
-  }
-});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { stopSpeaking(); setPop(false); setAttPop(false); thmPop.classList.remove("open"); closeRowMenu(); $("pricingModal").classList.add("hidden"); $("kmodal").classList.add("hidden"); $("market").classList.add("hidden"); $("projects").classList.add("hidden"); } });
 function renderAttPreview() {
   if (!pendingAtts.length) { attPreview.innerHTML = ""; attPreview.classList.add("hidden"); return; }
   attPreview.classList.remove("hidden");
@@ -1476,11 +1206,8 @@ async function addFiles(fileList) {
   for (const file of Array.from(fileList || [])) {
     if (pendingAtts.length >= MAX_FILES) { showAttErr(`Up to ${MAX_FILES} files per message.`); break; }
     if (file.size > MAX_FILE_BYTES) { showAttErr(`"${file.name}" is over 10 MB.`); continue; }
-    try {
-      const { dataUrl, base64 } = await readFileAsBase64(file);
-      const mimeType = file.type || "", isImage = mimeType.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(file.name);
-      pendingAtts.push({ id: "f" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), name: file.name || (isImage ? "image.png" : "document"), mimeType, size: file.size, isImage, data: base64, previewUrl: isImage ? dataUrl : "" });
-    } catch (err) { showAttErr(err.message || "Failed to attach file."); }
+    try { const { dataUrl, base64 } = await readFileAsBase64(file), mimeType = file.type || "", isImage = mimeType.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(file.name); pendingAtts.push({ id: "f" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), name: file.name || (isImage ? "image.png" : "document"), mimeType, size: file.size, isImage, data: base64, previewUrl: isImage ? dataUrl : "" }); }
+    catch (err) { showAttErr(err.message || "Failed to attach file."); }
   }
   renderAttPreview();
 }
@@ -1498,7 +1225,7 @@ let pmCur = "ngn", pmAnnual = false, pmSelectedBriefPlan = "";
 const fmtMoney = (a, c) => a === 0 ? (c === "ngn" ? "₦0" : "$0") : (c === "ngn" ? "₦" + Math.round(a).toLocaleString("en-NG") : (Number.isInteger(a) ? "$" + a.toLocaleString("en-US") : "$" + a.toFixed(2)));
 function updatePricingOverlay() {
   document.querySelectorAll("[data-pm-price]").forEach((el) => { const k = el.dataset.pmPrice, p = PRICES[k]; if (!p) return; el.textContent = fmtMoney((pmAnnual && k !== "free" && k !== "wallstreet") ? p[pmCur] * 0.8 : p[pmCur], pmCur); });
-  document.querySelectorAll("[data-pm-note]").forEach((el) => { const k = el.dataset.pmNote, p = PRICES[k]; if (!p) return; if (pmAnnual) el.textContent = "Billed " + fmtMoney(p[pmCur] * 0.8 * 12, pmCur) + " / yr (-20%)"; else el.innerHTML = "&nbsp;"; });
+  document.querySelectorAll("[data-pm-note]").forEach((el) => { const k = el.dataset.pmNote, p = PRICES[k]; if (!p) return; el.innerHTML = pmAnnual ? ("Billed " + fmtMoney(p[pmCur] * 0.8 * 12, pmCur) + " / yr (-20%)") : "&nbsp;"; });
 }
 function openPricing(tab = "ind") {
   $("pmNotice").classList.add("hidden"); $("pmBriefForm").classList.add("hidden");
@@ -1507,8 +1234,7 @@ function openPricing(tab = "ind") {
   updatePricingOverlay(); $("pricingModal").classList.remove("hidden");
   if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
 }
-$("navPricing").onclick = () => openPricing("ind");
-$("pmClose").onclick = () => $("pricingModal").classList.add("hidden");
+$("navPricing").onclick = () => openPricing("ind"); $("pmClose").onclick = () => $("pricingModal").classList.add("hidden");
 $("pricingModal").addEventListener("click", (e) => { if (e.target.id === "pricingModal") $("pricingModal").classList.add("hidden"); });
 $("pmTabInd").onclick = () => openPricing("ind"); $("pmTabEnt").onclick = () => openPricing("ent");
 $("pmBillMo").onclick = () => { pmAnnual = false; $("pmBillMo").classList.add("on"); $("pmBillYr").classList.remove("on"); updatePricingOverlay(); };
@@ -1542,8 +1268,7 @@ async function fetchMemories(silent = true) {
   memLoading = true; if (!silent && !$("kmodal").classList.contains("hidden")) renderKnowledgeModal();
   try {
     const token = await user.getIdToken(), ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 25000);
-    const res = await fetch(MEMORY_URL, { headers: { "Authorization": "Bearer " + token }, signal: ctrl.signal });
-    clearTimeout(t);
+    const res = await fetch(MEMORY_URL, { headers: { "Authorization": "Bearer " + token }, signal: ctrl.signal }); clearTimeout(t);
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { $("login").classList.remove("hidden"); return; }
     if (!res.ok) throw new Error(data.error || "Could not load memories.");
@@ -1560,78 +1285,34 @@ function renderKnowledgeModal(msg = "", ok = false) {
   $("kbody").innerHTML = `<div class="kgrp"><h4><span>Saved memory</span><span>${count} / ${memoryMax}</span></h4><div class="kb-track"><div class="kb-fill" style="width:${memLoaded || count > 0 ? pct : 0}%"></div></div><form id="memAddForm" class="mem-add"><input id="memInput" type="text" maxlength="220" placeholder="Teach Libra a fact (e.g. My currency is ₦)" autocomplete="off"><button id="memAddBtn" class="btn" type="submit">Add</button></form><div id="memMsg" class="mem-msg${ok ? " ok" : ""}">${esc(msg || (memories.length ? memError : ""))}</div><div class="mem-list" id="memList">${listHtml}</div><div class="mem-foot"><button id="memRefreshBtn" class="mem-btn-sm" type="button">${memLoading ? "Refreshing…" : "Refresh"}</button>${memories.length ? '<button id="memClearBtn" class="mem-btn-sm danger" type="button">Clear all</button>' : ""}</div></div><div class="kgrp"><h4>Topics discussed</h4>${topics.length ? topics.map((t) => `<span class="kchip">${esc(t)}</span>`).join("") : '<span class="kchip">Nothing substantial yet</span>'}</div><div class="kgrp" style="margin-bottom:0"><h4>Signed in as</h4><span class="kchip">${esc(displayName)}</span></div>`;
   $("memAddForm").onsubmit = async (e) => {
     e.preventDefault(); if (!authResolved) await authReady; if (!user) { $("login").classList.remove("hidden"); return; }
-    const val = $("memInput").value.trim(); if (!val) return;
-    $("memAddBtn").disabled = true;
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch(MEMORY_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token }, body: JSON.stringify({ fact: val }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not save memory.");
-      memories.push(data.memory || { fact: val }); memLoaded = true; computeKnowledge(); renderKnowledgeModal("Saved to Libra's memory.", true);
-    } catch (err) { renderKnowledgeModal(err.message || "Failed.", false); }
+    const val = $("memInput").value.trim(); if (!val) return; $("memAddBtn").disabled = true;
+    try { const token = await user.getIdToken(), res = await fetch(MEMORY_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token }, body: JSON.stringify({ fact: val }) }), data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Could not save memory."); memories.push(data.memory || { fact: val }); memLoaded = true; computeKnowledge(); renderKnowledgeModal("Saved to Libra's memory.", true); }
+    catch (err) { renderKnowledgeModal(err.message || "Failed.", false); }
   };
-  $("memList").querySelectorAll("[data-del-id]").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!user) return; const id = btn.dataset.delId; btn.disabled = true;
-      try { const token = await user.getIdToken(); const res = await fetch(MEMORY_URL + "/" + encodeURIComponent(id), { method: "DELETE", headers: { "Authorization": "Bearer " + token } }); if (!res.ok) throw new Error("Delete failed."); memories = memories.filter((m) => String(m.id) !== String(id)); computeKnowledge(); renderKnowledgeModal("Removed.", true); } catch (_) { btn.disabled = false; }
-    };
-  });
+  $("memList").querySelectorAll("[data-del-id]").forEach((btn) => { btn.onclick = async () => { if (!user) return; const id = btn.dataset.delId; btn.disabled = true; try { const token = await user.getIdToken(), res = await fetch(MEMORY_URL + "/" + encodeURIComponent(id), { method: "DELETE", headers: { "Authorization": "Bearer " + token } }); if (!res.ok) throw new Error("Delete failed."); memories = memories.filter((m) => String(m.id) !== String(id)); computeKnowledge(); renderKnowledgeModal("Removed.", true); } catch (_) { btn.disabled = false; } }; });
   $("memRefreshBtn").onclick = () => fetchMemories(false);
-  const cb = $("memClearBtn");
-  if (cb) cb.onclick = async () => { if (!user || !confirm("Clear all saved Libra memories?")) return; const token = await user.getIdToken(); const res = await fetch(MEMORY_URL, { method: "DELETE", headers: { "Authorization": "Bearer " + token } }); if (res.ok) { memories = []; computeKnowledge(); renderKnowledgeModal("Cleared.", true); } };
+  const cb = $("memClearBtn"); if (cb) cb.onclick = async () => { if (!user || !confirm("Clear all saved Libra memories?")) return; const token = await user.getIdToken(), res = await fetch(MEMORY_URL, { method: "DELETE", headers: { "Authorization": "Bearer " + token } }); if (res.ok) { memories = []; computeKnowledge(); renderKnowledgeModal("Cleared.", true); } };
 }
 $("knowbar").onclick = () => { $("kmodal").classList.remove("hidden"); renderKnowledgeModal(); if (user) fetchMemories(false); };
 $("kcloseBtn").onclick = () => $("kmodal").classList.add("hidden");
 $("kmodal").addEventListener("click", (e) => { if (e.target.id === "kmodal") $("kmodal").classList.add("hidden"); });
 
 /* ---------- Real-Time Market Analysis + Custom Features & Interests ---------- */
-let interests = [];
-let liveMarketTimer = null;
+let interests = [], liveMarketTimer = null;
 function loadInterests() { try { return JSON.parse(localStorage.getItem(intKey())) || ["NGX ASI", "AI Infra"]; } catch (_) { return ["NGX ASI", "AI Infra"]; } }
 function saveInterests() { try { localStorage.setItem(intKey(), JSON.stringify(interests)); } catch (_) {} }
-
 function renderInterests() {
   $("intCnt").textContent = `${interests.length} saved`;
-  $("intPresets").innerHTML = INTEREST_PRESETS.filter((p) => !interests.some((x) => x.toLowerCase() === p.toLowerCase()))
-    .slice(0, 6).map((p) => `<button type="button" class="int-preset-btn" data-add-preset="${esc(p)}">+ ${esc(p)}</button>`).join("");
-  $("intPresets").querySelectorAll("[data-add-preset]").forEach((b) => {
-    b.onclick = () => { interests.push(b.dataset.addPreset); saveInterests(); renderInterests(); };
-  });
-  if (!interests.length) {
-    $("mktInterestList").innerHTML = '<div class="empty">Add tickers, sectors, or business topics above to track and analyze live.</div>';
-    return;
-  }
-  $("mktInterestList").innerHTML = interests.map((item, idx) => `
-    <div class="mcard">
-      <div class="row">
-        <span class="ticker">${esc(item)}</span>
-        <button class="mem-del" type="button" data-rm-int="${idx}" title="Remove">×</button>
-      </div>
-      <div class="note2">
-        <span>Tracked interest · live lookup ready</span>
-        <button class="mact" type="button" data-ask-int="${esc(item)}">Analyze live →</button>
-      </div>
-    </div>`).join("");
-  $("mktInterestList").querySelectorAll("[data-rm-int]").forEach((b) => {
-    b.onclick = () => { interests.splice(Number(b.dataset.rmInt), 1); saveInterests(); renderInterests(); };
-  });
-  $("mktInterestList").querySelectorAll("[data-ask-int]").forEach((b) => {
-    b.onclick = () => askMarketTopic(b.dataset.askInt);
-  });
+  $("intPresets").innerHTML = INTEREST_PRESETS.filter((p) => !interests.some((x) => x.toLowerCase() === p.toLowerCase())).slice(0, 6).map((p) => `<button type="button" class="int-preset-btn" data-add-preset="${esc(p)}">+ ${esc(p)}</button>`).join("");
+  $("intPresets").querySelectorAll("[data-add-preset]").forEach((b) => { b.onclick = () => { interests.push(b.dataset.addPreset); saveInterests(); renderInterests(); }; });
+  if (!interests.length) { $("mktInterestList").innerHTML = '<div class="empty">Add tickers, sectors, or business topics above to track and analyze live.</div>'; return; }
+  $("mktInterestList").innerHTML = interests.map((item, idx) => `<div class="mcard"><div class="row"><span class="ticker">${esc(item)}</span><button class="mem-del" type="button" data-rm-int="${idx}" title="Remove">×</button></div><div class="note2"><span>Tracked interest · live lookup ready</span><button class="mact" type="button" data-ask-int="${esc(item)}">Analyze live →</button></div></div>`).join("");
+  $("mktInterestList").querySelectorAll("[data-rm-int]").forEach((b) => { b.onclick = () => { interests.splice(Number(b.dataset.rmInt), 1); saveInterests(); renderInterests(); }; });
+  $("mktInterestList").querySelectorAll("[data-ask-int]").forEach((b) => { b.onclick = () => askMarketTopic(b.dataset.askInt); });
 }
-
-function askMarketTopic(topic) {
-  $("market").classList.add("hidden");
-  clearInterval(liveMarketTimer);
-  webOn = true; webBtn.classList.add("on");
-  inp.value = `Give me a live, current market analysis on: ${topic}. Include latest prices/numbers with dates, upside, risks, and verdict.`;
-  autosize(); saveResumeState();
-  $("form").requestSubmit();
-}
-
+function askMarketTopic(topic) { $("market").classList.add("hidden"); clearInterval(liveMarketTimer); webOn = true; webBtn.classList.add("on"); inp.value = `Give me a live, current market analysis on: ${topic}. Include latest prices/numbers with dates, upside, risks, and verdict.`; autosize(); saveResumeState(); $("form").requestSubmit(); }
 async function fetchLiveMarket() {
-  $("mktStamp").textContent = "Updating live feeds…";
-  const cards = [];
+  $("mktStamp").textContent = "Updating live feeds…"; const cards = [];
   const [fxRes, cgRes] = await Promise.allSettled([
     fetch("https://open.er-api.com/v6/latest/USD").then((r) => r.json()),
     fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,pax-gold&vs_currencies=usd&include_24hr_change=true").then((r) => r.json())
@@ -1643,50 +1324,19 @@ async function fetchLiveMarket() {
     if (r.GBP) cards.push({ t: "GBP / NGN", p: "₦" + Number(r.NGN / r.GBP).toLocaleString("en-NG", { maximumFractionDigits: 2 }), c: "FX Live", cls: "flat", q: "GBP/NGN exchange rate trend" });
   }
   if (cgRes.status === "fulfilled" && cgRes.value?.bitcoin) {
-    const d = cgRes.value;
-    const pushCoin = (id, label, q) => {
-      if (!d[id]) return;
-      const usd = Number(d[id].usd), chg = Number(d[id].usd_24h_change || 0);
-      cards.push({ t: label, p: "$" + usd.toLocaleString("en-US", { maximumFractionDigits: usd >= 100 ? 0 : 2 }), c: (chg >= 0 ? "+" : "") + chg.toFixed(2) + "%", cls: chg > 0 ? "up" : (chg < 0 ? "down" : "flat"), q });
-    };
-    pushCoin("bitcoin", "Bitcoin (BTC)", "Bitcoin BTC price & macro outlook");
-    pushCoin("ethereum", "Ethereum (ETH)", "Ethereum ETH price & outlook");
-    pushCoin("solana", "Solana (SOL)", "Solana SOL price & outlook");
-    pushCoin("pax-gold", "Gold (PAXG/oz)", "Spot gold price XAU/USD outlook");
+    const d = cgRes.value, pushCoin = (id, label, q) => { if (!d[id]) return; const usd = Number(d[id].usd), chg = Number(d[id].usd_24h_change || 0); cards.push({ t: label, p: "$" + usd.toLocaleString("en-US", { maximumFractionDigits: usd >= 100 ? 0 : 2 }), c: (chg >= 0 ? "+" : "") + chg.toFixed(2) + "%", cls: chg > 0 ? "up" : (chg < 0 ? "down" : "flat"), q }); };
+    pushCoin("bitcoin", "Bitcoin (BTC)", "Bitcoin BTC price & macro outlook"); pushCoin("ethereum", "Ethereum (ETH)", "Ethereum ETH price & outlook"); pushCoin("solana", "Solana (SOL)", "Solana SOL price & outlook"); pushCoin("pax-gold", "Gold (PAXG/oz)", "Spot gold price XAU/USD outlook");
   }
-  if (!cards.length) {
-    $("mktLiveList").innerHTML = '<div class="empty">Live feed temporarily unreachable. Tap any interest below or search to pull live data via Web.</div>';
-    $("mktStamp").textContent = "Offline / rate-limited";
-    return;
-  }
-  $("mktLiveList").innerHTML = cards.map((m) => `
-    <div class="mcard">
-      <div class="row"><span class="ticker">${esc(m.t)}</span><span class="price">${esc(m.p)} <span class="chg ${m.cls}">${esc(m.c)}</span></span></div>
-      <div class="note2"><span>Real-time feed</span><button class="mact" type="button" data-ask-live="${esc(m.q)}">Weigh risk →</button></div>
-    </div>`).join("");
+  if (!cards.length) { $("mktLiveList").innerHTML = '<div class="empty">Live feed temporarily unreachable. Tap any interest below or search to pull live data via Web.</div>'; $("mktStamp").textContent = "Offline / rate-limited"; return; }
+  $("mktLiveList").innerHTML = cards.map((m) => `<div class="mcard"><div class="row"><span class="ticker">${esc(m.t)}</span><span class="price">${esc(m.p)} <span class="chg ${m.cls}">${esc(m.c)}</span></span></div><div class="note2"><span>Real-time feed</span><button class="mact" type="button" data-ask-live="${esc(m.q)}">Weigh risk →</button></div></div>`).join("");
   $("mktLiveList").querySelectorAll("[data-ask-live]").forEach((b) => { b.onclick = () => askMarketTopic(b.dataset.askLive); });
   $("mktStamp").textContent = "Live · Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
-
-$("navMarket").onclick = () => {
-  interests = loadInterests();
-  renderInterests();
-  $("market").classList.remove("hidden");
-  fetchLiveMarket();
-  clearInterval(liveMarketTimer);
-  liveMarketTimer = setInterval(() => { if (!$("market").classList.contains("hidden")) fetchLiveMarket(); }, 60000);
-  if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
-};
-$("mktRefreshBtn").onclick = fetchLiveMarket;
-$("mktClose").onclick = () => { $("market").classList.add("hidden"); clearInterval(liveMarketTimer); };
+$("navMarket").onclick = () => { interests = loadInterests(); renderInterests(); $("market").classList.remove("hidden"); fetchLiveMarket(); clearInterval(liveMarketTimer); liveMarketTimer = setInterval(() => { if (!$("market").classList.contains("hidden")) fetchLiveMarket(); }, 60000); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } };
+$("mktRefreshBtn").onclick = fetchLiveMarket; $("mktClose").onclick = () => { $("market").classList.add("hidden"); clearInterval(liveMarketTimer); };
 $("market").addEventListener("click", (e) => { if (e.target.id === "market") { $("market").classList.add("hidden"); clearInterval(liveMarketTimer); } });
 $("mktAsk").onclick = () => { const q = $("mktInput").value.trim(); if (!q) return; $("mktInput").value = ""; askMarketTopic(q); };
-$("intAddBtn").onclick = () => {
-  const v = $("intInput").value.trim();
-  if (!v) return;
-  if (!interests.some((x) => x.toLowerCase() === v.toLowerCase())) { interests.push(v.slice(0, 48)); saveInterests(); renderInterests(); }
-  $("intInput").value = "";
-};
+$("intAddBtn").onclick = () => { const v = $("intInput").value.trim(); if (!v) return; if (!interests.some((x) => x.toLowerCase() === v.toLowerCase())) { interests.push(v.slice(0, 48)); saveInterests(); renderInterests(); } $("intInput").value = ""; };
 $("intInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("intAddBtn").click(); } });
 
 /* ---------- Projects ---------- */
@@ -1698,102 +1348,70 @@ function renderProjects() {
   $("projCnt").textContent = projects.length;
   if (!projects.length) { $("projList").innerHTML = '<div class="empty">No projects yet — group related chats together.</div>'; return; }
   $("projList").innerHTML = "";
-  projects.forEach((p) => {
-    const cnt = convs.filter((c) => c.projectId === p.id).length;
-    const row = document.createElement("div"); row.className = "pcard";
-    row.innerHTML = `<div class="pico">${p.icon}</div><div class="pinfo"><b>${esc(p.name)}</b><span>${cnt} chat${cnt === 1 ? "" : "s"}</span></div>`;
-    row.onclick = () => { viewFilter = "project:" + p.id; $("projects").classList.add("hidden"); renderHist(); saveResumeState(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } };
-    $("projList").appendChild(row);
-  });
+  projects.forEach((p) => { const cnt = convs.filter((c) => c.projectId === p.id).length, row = document.createElement("div"); row.className = "pcard"; row.innerHTML = `<div class="pico">${p.icon}</div><div class="pinfo"><b>${esc(p.name)}</b><span>${cnt} chat${cnt === 1 ? "" : "s"}</span></div>`; row.onclick = () => { viewFilter = "project:" + p.id; $("projects").classList.add("hidden"); renderHist(); saveResumeState(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } }; $("projList").appendChild(row); });
 }
 $("navProjects").onclick = () => { $("projects").classList.remove("hidden"); renderProjects(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } };
 $("projClose").onclick = () => $("projects").classList.add("hidden");
 $("projects").addEventListener("click", (e) => { if (e.target.id === "projects") $("projects").classList.add("hidden"); });
 $("newProjBtn").onclick = () => { const n = prompt("Project name:"); if (!n) return; projects.push({ id: "p" + Date.now(), name: n.trim(), icon: PROJ_ICONS[projects.length % PROJ_ICONS.length] }); saveProjects(projects); renderProjects(); };
-
 $("navWeb").onclick = () => { webOn = true; webBtn.classList.add("on"); saveResumeState(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } inp.focus(); };
 $("navArchived").onclick = () => { viewFilter = viewFilter === "archived" ? "all" : "archived"; document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on")); if (viewFilter === "archived") $("navArchived").classList.add("on"); renderHist(); saveResumeState(); };
 $("chatSearch").addEventListener("input", (e) => { chatQuery = e.target.value.trim().toLowerCase(); renderHist(); });
 
 /* ---------- Context Menu ---------- */
-let openMenuEl = null;
-function closeRowMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
+let openMenuEl = null; function closeRowMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
 document.addEventListener("click", (e) => { if (openMenuEl && !openMenuEl.contains(e.target)) closeRowMenu(); });
 function openRowMenu(anchor, conv) {
-  closeRowMenu();
-  const m = document.createElement("div"); m.className = "menu";
+  closeRowMenu(); const m = document.createElement("div"); m.className = "menu";
   m.innerHTML = `<button type="button" data-a="pin">${conv.pinned ? "📌 Unpin" : "📌 Pin"}</button><button type="button" data-a="rename">✏️ Rename</button>${projects.length ? '<button type="button" data-a="project">📁 Assign project</button>' : ""}<button type="button" data-a="archive">${conv.archived ? "📤 Unarchive" : "🗄️ Archive"}</button><hr><button type="button" class="danger" data-a="delete">🗑️ Delete</button>`;
-  document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.left = Math.max(8, (r.right + 182 > innerWidth ? r.left - 182 : r.right + 6)) + "px";
-  m.style.top = Math.min(r.top, innerHeight - 210) + "px";
-  openMenuEl = m;
+  document.body.appendChild(m); const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, (r.right + 182 > innerWidth ? r.left - 182 : r.right + 6)) + "px"; m.style.top = Math.min(r.top, innerHeight - 210) + "px"; openMenuEl = m;
   m.querySelector('[data-a="pin"]').onclick = () => { conv.pinned = !conv.pinned; save(); renderHist(); closeRowMenu(); };
-  const pb = m.querySelector('[data-a="project"]');
-  if (pb) pb.onclick = () => { const pick = prompt("Enter project number (0 to unassign):\n" + projects.map((p, i) => `${i + 1}. ${p.name}`).join("\n")); if (pick !== null) { const n = Number(pick.trim()); conv.projectId = n === 0 ? null : (n >= 1 && n <= projects.length ? projects[n - 1].id : conv.projectId); save(); renderHist(); renderProjects(); } closeRowMenu(); };
+  const pb = m.querySelector('[data-a="project"]'); if (pb) pb.onclick = () => { const pick = prompt("Enter project number (0 to unassign):\n" + projects.map((p, i) => `${i + 1}. ${p.name}`).join("\n")); if (pick !== null) { const n = Number(pick.trim()); conv.projectId = n === 0 ? null : (n >= 1 && n <= projects.length ? projects[n - 1].id : conv.projectId); save(); renderHist(); renderProjects(); } closeRowMenu(); };
   m.querySelector('[data-a="archive"]').onclick = () => { conv.archived = !conv.archived; if (conv.archived) conv.pinned = false; save(); renderHist(); closeRowMenu(); };
   m.querySelector('[data-a="delete"]').onclick = () => { convs = convs.filter((z) => z.id !== conv.id); if (activeId === conv.id) newBalance(); save(); renderHist(); renderProjects(); closeRowMenu(); };
   m.querySelector('[data-a="rename"]').onclick = () => { closeRowMenu(); renderHist(conv.id); };
 }
 
-/* ---------- Voice Play / Stop Toggle + Copy + Stop Button ---------- */
+/* ---------- Voice Play / Stop + Copy + Stop Button ---------- */
 const SPEAKER_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
 const STOP_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
-
-function stopSpeaking() {
-  try { speechSynthesis.cancel(); } catch (_) {}
-  if (activeReadBtn) {
-    activeReadBtn.classList.remove("reading");
-    activeReadBtn.title = "Read aloud";
-    activeReadBtn.setAttribute("aria-label", "Read aloud");
-    activeReadBtn.innerHTML = SPEAKER_ICON;
-    activeReadBtn = null;
-  }
-}
+function stopSpeaking() { try { speechSynthesis.cancel(); } catch (_) {} if (activeReadBtn) { activeReadBtn.classList.remove("reading"); activeReadBtn.title = "Read aloud"; activeReadBtn.setAttribute("aria-label", "Read aloud"); activeReadBtn.innerHTML = SPEAKER_ICON; activeReadBtn = null; } }
 function toggleSpeak(text, btn) {
-  if (activeReadBtn === btn) { stopSpeaking(); return; }
-  stopSpeaking();
-  try {
-    const clean = String(text).replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/<br\s*\/?>/gi, ". ").replace(/[*#`|_]/g, "");
-    const u = new SpeechSynthesisUtterance(clean);
-    activeReadBtn = btn; btn.classList.add("reading"); btn.title = "Stop reading"; btn.setAttribute("aria-label", "Stop reading"); btn.innerHTML = STOP_ICON;
-    u.onend = stopSpeaking; u.onerror = stopSpeaking;
-    speechSynthesis.speak(u);
-  } catch (_) { stopSpeaking(); }
+  if (activeReadBtn === btn) { stopSpeaking(); return; } stopSpeaking();
+  try { const u = new SpeechSynthesisUtterance(String(text).replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/<br\s*\/?>/gi, ". ").replace(/[*#`|_]/g, "")); activeReadBtn = btn; btn.classList.add("reading"); btn.title = "Stop reading"; btn.setAttribute("aria-label", "Stop reading"); btn.innerHTML = STOP_ICON; u.onend = stopSpeaking; u.onerror = stopSpeaking; speechSynthesis.speak(u); }
+  catch (_) { stopSpeaking(); }
 }
 function copyText(text, btn) { navigator.clipboard?.writeText(text).then(() => { if (!btn) return; const o = btn.innerHTML; btn.innerHTML = "✓"; setTimeout(() => { btn.innerHTML = o; }, 1100); }).catch(() => {}); }
-
 function setSendState(isBusy) {
   const s = $("send");
-  if (isBusy) {
-    s.type = "button"; s.disabled = false; s.classList.add("stopping"); s.textContent = "■"; s.title = "Stop generating"; s.setAttribute("aria-label", "Stop generating");
-    s.onclick = () => { if (activeAbortCtrl) { userStopped = true; activeAbortCtrl.abort(); } };
-  } else {
-    s.type = "submit"; s.disabled = false; s.classList.remove("stopping"); s.textContent = "→"; s.title = "Send"; s.setAttribute("aria-label", "Send");
-    s.onclick = null;
-  }
+  if (isBusy) { s.type = "button"; s.disabled = false; s.classList.add("stopping"); s.textContent = "■"; s.title = "Stop generating"; s.setAttribute("aria-label", "Stop generating"); s.onclick = () => { if (activeAbortCtrl) { userStopped = true; activeAbortCtrl.abort(); } }; }
+  else { s.type = "submit"; s.disabled = false; s.classList.remove("stopping"); s.textContent = "→"; s.title = "Send"; s.setAttribute("aria-label", "Send"); s.onclick = null; }
 }
 
-/* ---------- Messages ---------- */
-function userActionsHTML() {
-  return `<div class="rowactions"><button class="ic" data-act="copy" title="Copy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="ic" data-act="edit" title="Edit & resend"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>`;
-}
-function assistantActionsHTML() {
-  return `<div class="rowactions"><button class="ic" data-act="copy" title="Copy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="ic" data-act="read" title="Read aloud" aria-label="Read aloud">${SPEAKER_ICON}</button><button class="ic" data-act="like" title="Good response"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button><button class="ic" data-act="dislike" title="Not quite right"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"/></svg></button><button class="ic" data-act="regen" title="Regenerate"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div>`;
-}
+/* ---------- Messages + Real Thought Process Drawer + Live Sub-Thoughts ---------- */
+function userActionsHTML() { return `<div class="rowactions"><button class="ic" data-act="copy" title="Copy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="ic" data-act="edit" title="Edit & resend"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>`; }
+function assistantActionsHTML() { return `<div class="rowactions"><button class="ic" data-act="copy" title="Copy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="ic" data-act="read" title="Read aloud" aria-label="Read aloud">${SPEAKER_ICON}</button><button class="ic" data-act="like" title="Good response"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button><button class="ic" data-act="dislike" title="Not quite right"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"/></svg></button><button class="ic" data-act="regen" title="Regenerate"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div>`; }
 function sourcesHTML(sources) {
   const valid = (Array.isArray(sources) ? sources : []).map((s) => ({ title: String(s.title || s.url || "Source"), url: safeHttpUrl(s.url) })).filter((s) => s.url);
   if (!valid.length) return "";
   return `<div class="sources-row"><span class="sources-lbl">Sources</span>${valid.slice(0, 6).map((s, i) => `<a class="src-chip" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><span>${i + 1}. ${esc(s.title)}</span></a>`).join("")}</div>`;
 }
+function thoughtsHTML(msgObj) {
+  const steps = Array.isArray(msgObj?.steps) ? msgObj.steps.filter(Boolean) : [];
+  const thoughts = String(msgObj?.thoughts || "").trim();
+  if (!steps.length && !thoughts) return "";
+  const secs = Number(msgObj?.elapsedSeconds || 0), timeTxt = secs > 0 ? `${secs.toFixed(1)}s` : "";
+  const stepsHtml = steps.length ? `<div class="thought-steps">${steps.map((s) => `<div class="thought-step"><i>✓</i><span>${esc(s)}</span></div>`).join("")}</div>` : "";
+  const textHtml = thoughts ? `<div class="thought-text">${esc(thoughts)}</div>` : "";
+  return `<details class="thought-box"><summary><span class="tspark">✦</span><span>Thought process</span>${timeTxt ? `<span class="ttime">${esc(timeTxt)}</span>` : ""}<span class="tchev">▸</span></summary><div class="thought-body">${stepsHtml}${textHtml}</div></details>`;
+}
 function userAttsHTML(atts, liveAtts) {
-  const list = liveAtts?.length ? liveAtts : (atts || []);
-  if (!list.length) return "";
+  const list = liveAtts?.length ? liveAtts : (atts || []); if (!list.length) return "";
   return `<div class="u-atts">${list.map((a) => (a.isImage && a.previewUrl) ? `<img class="u-att-img" src="${a.previewUrl}" alt="${esc(a.name)}">` : `<div class="u-att-chip"><strong style="font-size:10px;color:var(--a2)">${esc(fileBadgeLabel(a.name, a.mimeType))}</strong><span>${esc(a.name)}</span></div>`).join("")}</div>`;
 }
 function addErrorCard({ title, body, isLimit = false, isStopped = false, onRetry = null }) {
-  const d = document.createElement("div");
-  d.className = "msg error" + (isLimit ? " limit" : "") + (isStopped ? " stopped" : "");
+  const d = document.createElement("div"); d.className = "msg error" + (isLimit ? " limit" : "") + (isStopped ? " stopped" : "");
   d.innerHTML = `<div class="err-title">${esc(title)}</div><div class="err-body">${esc(body)}</div>${(isLimit || onRetry) ? `<div class="err-act">${onRetry ? '<button type="button" class="pm-btn-ghost" style="width:auto;padding:7px 14px" data-retry="1">Retry</button>' : ""}${isLimit ? '<button type="button" class="btn" data-open-pricing="1">See Plans &amp; Pricing →</button>' : ""}</div>` : ""}`;
   const pb = d.querySelector("[data-open-pricing]"); if (pb) pb.onclick = () => openPricing("ind");
   const rb = d.querySelector("[data-retry]"); if (rb && onRetry) rb.onclick = () => { d.remove(); onRetry(); };
@@ -1802,7 +1420,7 @@ function addErrorCard({ title, body, isLimit = false, isStopped = false, onRetry
 function addMsg(role, text, meta, msgObj, liveAtts) {
   const d = document.createElement("div"); d.className = "msg " + role;
   if (role === "assistant") {
-    d.innerHTML = `<div class="mh">Libra${meta ? ` <span class="tag">${esc(meta)}</span>` : ""}</div><div class="mb">${renderMarkdown(text)}</div>${sourcesHTML(msgObj?.sources)}${assistantActionsHTML()}`;
+    d.innerHTML = `<div class="mh">Libra${meta ? ` <span class="tag">${esc(meta)}</span>` : ""}</div>${thoughtsHTML(msgObj)}<div class="mb">${renderMarkdown(text)}</div>${sourcesHTML(msgObj?.sources)}${assistantActionsHTML()}`;
     d.querySelectorAll(".codecopy").forEach((b) => { b.onclick = () => copyText(b.closest(".codewrap").querySelector("pre code").textContent, b); });
     wireAssistantActions(d, msgObj);
   } else if (role === "user") {
@@ -1814,8 +1432,7 @@ function addMsg(role, text, meta, msgObj, liveAtts) {
 function wireUserActions(d, msgObj) {
   d.querySelector('[data-act="copy"]').onclick = (e) => copyText(msgObj.content, e.currentTarget);
   d.querySelector('[data-act="edit"]').onclick = () => {
-    if (busy) return;
-    const current = msgObj.content;
+    if (busy) return; const current = msgObj.content;
     d.innerHTML = `<div class="uedit"><textarea>${esc(current)}</textarea><div class="uedit-row"><button type="button" class="btn" data-a="save">Save &amp; resend</button><button type="button" class="cancel" data-a="cancel">Cancel</button></div></div>`;
     const ta = d.querySelector("textarea"); ta.focus(); ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px";
     ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px"; });
@@ -1832,45 +1449,51 @@ function wireAssistantActions(d, msgObj) {
   d.querySelector('[data-act="regen"]').onclick = () => { if (!busy) regenerate(msgObj, d); };
 }
 function editAndResubmit(msgObj, newText) {
-  if (busy) return;
-  const conv = convs.find((c) => c.id === activeId); if (!conv) return;
+  if (busy) return; const conv = convs.find((c) => c.id === activeId); if (!conv) return;
   const idx = conv.messages.indexOf(msgObj); if (idx === -1) return;
-  conv.messages = conv.messages.slice(0, idx);
-  $("thread").innerHTML = "";
+  conv.messages = conv.messages.slice(0, idx); $("thread").innerHTML = "";
   conv.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
-  const uMsg = { role: "user", content: newText };
-  conv.messages.push(uMsg); conv.updatedAt = Date.now();
-  addMsg("user", newText, null, uMsg);
-  save(); renderHist(); saveResumeState();
-  sendToModel(conv, newText, false, []);
+  const uMsg = { role: "user", content: newText }; conv.messages.push(uMsg); conv.updatedAt = Date.now();
+  addMsg("user", newText, null, uMsg); save(); renderHist(); saveResumeState(); sendToModel(conv, newText, false, []);
 }
 function regenerate(assistantMsgObj, domEl) {
-  if (busy) return;
-  const conv = convs.find((c) => c.id === activeId); if (!conv || !assistantMsgObj) return;
+  if (busy) return; const conv = convs.find((c) => c.id === activeId); if (!conv || !assistantMsgObj) return;
   const idx = conv.messages.indexOf(assistantMsgObj); if (idx === -1) return;
-  let uIdx = idx - 1; while (uIdx >= 0 && conv.messages[uIdx].role !== "user") uIdx--;
-  if (uIdx < 0) return;
-  conv.messages = conv.messages.slice(0, idx);
-  domEl.remove(); save();
-  sendToModel(conv, conv.messages[uIdx].content, true, []);
+  let uIdx = idx - 1; while (uIdx >= 0 && conv.messages[uIdx].role !== "user") uIdx--; if (uIdx < 0) return;
+  conv.messages = conv.messages.slice(0, idx); domEl.remove(); save(); sendToModel(conv, conv.messages[uIdx].content, true, []);
 }
-function addThinking(hasAtts, isUltra) {
+
+function buildSubThoughts(promptText, hasAtts, isUltra, webActive) {
+  const q = String(promptText || "").toLowerCase();
+  const isMoney = /₦|\$|naira|usd|fx|exchange|profit|margin|revenue|cost|budget|loan|cash|price|roi|tax|interest/.test(q);
+  const needsWeb = webActive || isUltra || /\b(rate|fx|usd|ngn|inflation|diesel|fuel|price|market|stock|crypto|today|current|latest|2026|cbn|news)\b/.test(q);
+  const list = [];
+  if (hasAtts) list.push({ m: "Inspecting file…", s: "Extracting figures, tables, and fine print" });
+  else list.push({ m: "Weighing…", s: "Putting your scenario on both pans of the scale" });
+  if (needsWeb) list.push({ m: "Checking reality…", s: "Pulling live rates and current web data" });
+  if (isMoney) list.push({ m: "Running numbers…", s: "Cross-checking cash flow, FX direction, and margins" });
+  list.push({ m: "Mulling blind spots…", s: isUltra ? "Drafting an independent critique before synthesis" : "Looking for hidden risks and missing assumptions" });
+  list.push({ m: "Balancing…", s: "Weighing upside against worst-case downside" });
+  list.push({ m: "Pressure-testing…", s: "Checking every trade-off for consistency" });
+  list.push({ m: "Finalizing verdict…", s: "Pairing candid critique with concrete next steps" });
+  return list;
+}
+function addThinking(hasAtts, isUltra, promptText = "", webActive = false) {
+  const phases = buildSubThoughts(promptText, hasAtts, isUltra, webActive);
   const d = document.createElement("div"); d.className = "thinking";
-  d.innerHTML = scales(72, "think glow", false) + `<div id="tw">${hasAtts ? "Reading your file…" : (isUltra ? "Running deep research & synthesis…" : "Weighing…")}</div>`;
-  $("thread").appendChild(d);
-  let i = 0; const t0 = Date.now();
+  d.innerHTML = scales(72, "think glow", false) + `<div class="tw-main" id="tw">${esc(phases[0].m)}</div><div class="tw-sub" id="tws">${esc(phases[0].s)}</div>`;
+  $("thread").appendChild(d); let i = 0; const t0 = Date.now();
   const timer = setInterval(() => {
-    const slow = Date.now() - t0 > 12000; i = (i + 1) % WORDS.length;
-    const tw = d.querySelector("#tw"); if (tw) tw.textContent = slow ? (isUltra ? "Verifying numbers & auditing sources…" : "Waking the server — first reply can take up to a minute…") : WORDS[i] + "…";
-  }, 1100);
+    const tw = d.querySelector("#tw"), tws = d.querySelector("#tws"); if (!tw || !tws) return;
+    if (Date.now() - t0 > 24000) { tw.textContent = "Auditing deep simulation…"; tws.textContent = "Still working — long calculations or server wake-up can take a moment"; return; }
+    i = (i + 1) % phases.length; tw.textContent = phases[i].m; tws.textContent = phases[i].s;
+  }, 2200);
   return { stop() { clearInterval(timer); d.remove(); } };
 }
 function showThread() { $("hero").classList.add("hidden"); $("thread").classList.remove("hidden"); }
 function setGreeting() {
-  const h = new Date().getHours();
-  const g = h < 4 ? "Still awake" : h < 6 ? "Early riser" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night";
-  const ns = user ? (user.displayName || user.email || "") : (getCachedUser()?.name || "");
-  const first = ns.split(/[ @.]/)[0];
+  const h = new Date().getHours(), g = h < 4 ? "Still awake" : h < 6 ? "Early riser" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night";
+  const ns = user ? (user.displayName || user.email || "") : (getCachedUser()?.name || ""), first = ns.split(/[ @.]/)[0];
   $("greet").textContent = first ? g + ", " + first + "." : g + ".";
 }
 setInterval(() => { if (!$("hero").classList.contains("hidden")) setGreeting(); }, 300000);
@@ -1885,43 +1508,19 @@ function visibleConvs() {
   return [...list].sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
 }
 function renderHist(renamingId) {
-  computeKnowledge();
-  const h = $("hist"); h.innerHTML = "";
-  const list = visibleConvs();
-  $("archCnt").textContent = convs.filter((c) => c.archived).length;
-  $("chatCnt").textContent = list.length;
+  computeKnowledge(); const h = $("hist"); h.innerHTML = ""; const list = visibleConvs();
+  $("archCnt").textContent = convs.filter((c) => c.archived).length; $("chatCnt").textContent = list.length;
   if (!list.length) { h.innerHTML = `<div class="empty">${chatQuery ? "No matching chats" : (viewFilter === "archived" ? "No archived chats" : "No recent chats yet.")}</div>`; return; }
   for (const c of list) {
     const row = document.createElement("div"); row.className = "hi" + (c.id === activeId ? " on" : "");
-    if (c.id === renamingId) {
-      row.innerHTML = `<input class="rn" type="text" value="${esc(c.title)}">`; h.appendChild(row);
-      const rn = row.querySelector("input"); rn.focus(); rn.select();
-      const commit = () => { c.title = rn.value.trim() || c.title; save(); renderHist(); };
-      rn.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") renderHist(); });
-      rn.addEventListener("blur", commit); continue;
-    }
+    if (c.id === renamingId) { row.innerHTML = `<input class="rn" type="text" value="${esc(c.title)}">`; h.appendChild(row); const rn = row.querySelector("input"); rn.focus(); rn.select(); const commit = () => { c.title = rn.value.trim() || c.title; save(); renderHist(); }; rn.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") renderHist(); }); rn.addEventListener("blur", commit); continue; }
     const cnt = c.messages?.length || 0, meta = [relTime(c.updatedAt), cnt ? `${cnt} msg${cnt === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
     row.innerHTML = `<div class="hmain"><span class="ht">${c.pinned ? '<span class="pn">📌</span>' : ""}${esc(c.title)}</span>${meta ? `<span class="hmeta">${esc(meta)}</span>` : ""}</div><button class="more" type="button" aria-label="More options">⋯</button>`;
-    row.onclick = () => openConv(c.id);
-    row.querySelector(".more").onclick = (ev) => { ev.stopPropagation(); openRowMenu(ev.currentTarget, c); };
-    h.appendChild(row);
+    row.onclick = () => openConv(c.id); row.querySelector(".more").onclick = (ev) => { ev.stopPropagation(); openRowMenu(ev.currentTarget, c); }; h.appendChild(row);
   }
 }
-function openConv(id) {
-  stopSpeaking();
-  const c = convs.find((z) => z.id === id); if (!c) return;
-  activeId = id; $("thread").innerHTML = ""; showThread();
-  c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m));
-  renderHist(); saveResumeState();
-  if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
-  toBottom();
-}
-function newBalance() {
-  stopSpeaking();
-  activeId = null; viewFilter = "all"; document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on"));
-  showHero(); renderHist(); inp.value = ""; autosize(); pendingAtts = []; renderAttPreview(); saveResumeState();
-  if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); }
-}
+function openConv(id) { stopSpeaking(); const c = convs.find((z) => z.id === id); if (!c) return; activeId = id; $("thread").innerHTML = ""; showThread(); c.messages.forEach((m) => addMsg(m.role, m.content, m.meta, m)); renderHist(); saveResumeState(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } toBottom(); }
+function newBalance() { stopSpeaking(); activeId = null; viewFilter = "all"; document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("on")); showHero(); renderHist(); inp.value = ""; autosize(); pendingAtts = []; renderAttPreview(); saveResumeState(); if (innerWidth < 900) { document.body.classList.remove("side"); setSideLock(); } }
 $("newb").onclick = newBalance;
 
 /* ---------- Composer ---------- */
@@ -1939,144 +1538,83 @@ $("form").onsubmit = async (e) => {
   const text = rawText || (liveAtts.length === 1 ? `Analyze this attached file: ${liveAtts[0].name}` : "Analyze the attached files.");
   const metaAtts = liveAtts.map((a) => ({ name: a.name, mimeType: a.mimeType, size: a.size, isImage: a.isImage }));
   shedBurst(); setAttPop(false);
-
   let conv = convs.find((c) => c.id === activeId);
-  if (!conv) {
-    const seed = rawText || liveAtts[0].name;
-    conv = { id: "c" + Date.now(), title: seed.length > 38 ? seed.slice(0, 38).trim() + "…" : seed, messages: [], pinned: false, archived: false, updatedAt: Date.now(), projectId: viewFilter.startsWith("project:") ? viewFilter.slice(8) : null };
-    convs.unshift(conv); activeId = conv.id;
-  } else conv.updatedAt = Date.now();
-
-  showThread();
-  const uMsg = { role: "user", content: text }; if (metaAtts.length) uMsg.attachments = metaAtts;
+  if (!conv) { const seed = rawText || liveAtts[0].name; conv = { id: "c" + Date.now(), title: seed.length > 38 ? seed.slice(0, 38).trim() + "…" : seed, messages: [], pinned: false, archived: false, updatedAt: Date.now(), projectId: viewFilter.startsWith("project:") ? viewFilter.slice(8) : null }; convs.unshift(conv); activeId = conv.id; }
+  else conv.updatedAt = Date.now();
+  showThread(); const uMsg = { role: "user", content: text }; if (metaAtts.length) uMsg.attachments = metaAtts;
   conv.messages.push(uMsg); addMsg("user", text, null, uMsg, liveAtts);
-  inp.value = ""; autosize(); pendingAtts = []; renderAttPreview();
-  save(); renderHist(); saveResumeState(); toBottom();
+  inp.value = ""; autosize(); pendingAtts = []; renderAttPreview(); save(); renderHist(); saveResumeState(); toBottom();
   await sendToModel(conv, text, false, liveAtts);
 };
 
 async function sendToModel(conv, latestUserText, isRegen, liveAtts = []) {
   busy = true; userStopped = false; setSendState(true);
-  const hasAtts = liveAtts?.length > 0;
-  const modelUi = activeModel, isUltra = modelUi === "Omni Ultra";
-  const think = addThinking(hasAtts, isUltra); toBottom();
+  const hasAtts = liveAtts?.length > 0, modelUi = activeModel, isUltra = modelUi === "Omni Ultra";
+  const think = addThinking(hasAtts, isUltra, latestUserText, webOn); toBottom();
   const ctrl = new AbortController(); activeAbortCtrl = ctrl;
   const timeout = setTimeout(() => ctrl.abort(), isUltra ? 160000 : (hasAtts ? 135000 : 120000));
-
   try {
     const token = await user.getIdToken();
     const outMessages = conv.messages.slice(-20).map((m, idx, arr) => {
       let c = m.content;
-      if (chatModeOn && idx === arr.length - 1 && m.role === "user") {
-        c = "[Chat Mode: converse and brainstorm naturally — skip the 4-step framework template unless I ask for it.]\n\n" + c;
-      }
+      if (chatModeOn && idx === arr.length - 1 && m.role === "user") c = "[Chat Mode: converse and brainstorm naturally — skip the 4-step framework template unless I ask for it.]\n\n" + c;
       return { role: m.role, content: c };
     });
     const payload = { modelName: MODEL_MAP[modelUi] || "Omni+", mode, web: webOn, chatMode: chatModeOn ? "chat" : "framework", messages: outMessages };
     if (hasAtts) payload.attachments = liveAtts.map((a) => ({ name: a.name, mimeType: a.mimeType, size: a.size, data: a.data }));
-
     const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token }, body: JSON.stringify(payload), signal: ctrl.signal });
-    clearTimeout(timeout);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (res.status === 401) $("login").classList.remove("hidden");
-      const eo = new Error(data.error || "Request failed"); eo.status = res.status; eo.data = data; throw eo;
-    }
-    const reply = data.reply || "No response generated.";
-    const sources = Array.isArray(data.sources) ? data.sources : [];
-    const labelBase = hasAtts ? "Omni · Vision/Docs" : modelUi;
-    const meta = labelBase + " · " + (chatModeOn ? "Chat" : mode) + ((webOn || sources.length || isUltra) ? " · Web" : "");
+    clearTimeout(timeout); const data = await res.json().catch(() => ({}));
+    if (!res.ok) { if (res.status === 401) $("login").classList.remove("hidden"); const eo = new Error(data.error || "Request failed"); eo.status = res.status; eo.data = data; throw eo; }
+    const reply = data.reply || "No response generated.", sources = Array.isArray(data.sources) ? data.sources : [];
+    const steps = Array.isArray(data.steps) ? data.steps : [], thoughts = String(data.thoughts || "").trim(), elapsedSeconds = Number(data.elapsedSeconds || 0);
+    const usedWeb = Boolean(webOn || data.webUsed || data.autoWeb || sources.length || isUltra);
+    const meta = (hasAtts ? "Omni · Vision/Docs" : modelUi) + " · " + (chatModeOn ? "Chat" : mode) + (usedWeb ? " · Live Web" : "");
     think.stop();
-    const aMsg = { role: "assistant", content: reply, meta, sources };
-    addMsg("assistant", reply, meta, aMsg);
-    conv.messages.push(aMsg); conv.updatedAt = Date.now();
+    const aMsg = { role: "assistant", content: reply, meta, sources, steps, thoughts, elapsedSeconds };
+    addMsg("assistant", reply, meta, aMsg); conv.messages.push(aMsg); conv.updatedAt = Date.now();
     clearTimeout(memRefreshTimer); memRefreshTimer = setTimeout(() => fetchMemories(true), 4500);
   } catch (err) {
     clearTimeout(timeout); think.stop();
     if (userStopped) {
-      addErrorCard({
-        isStopped: true, title: "Generation stopped",
-        body: "You stopped Libra before it finished. You can edit your message above or retry.",
-        onRetry: () => sendToModel(conv, latestUserText, true, liveAtts)
-      });
+      addErrorCard({ isStopped: true, title: "Generation stopped", body: "You stopped Libra before it finished. You can edit your message above or retry.", onRetry: () => sendToModel(conv, latestUserText, true, liveAtts) });
     } else {
       if (!isRegen) conv.messages.pop();
-      const st = err.status || 0, d = err.data || {}, rawMsg = String(err.message || "");
-      const looksRaw = /<!doctype|<html|traceback|exception|error\s*\(/i.test(rawMsg);
-      if (d.code === "daily_limit" || (st === 429 && d.reset_in_seconds)) {
-        addErrorCard({ isLimit: true, title: `You've hit your ${d.limit || 15}-message limit`, body: `Come back in about ${formatWait(d.reset_in_seconds || 86400)} for your next slot, or view Plans & Pricing.` });
-      } else if (st === 429) {
-        addErrorCard({ isLimit: true, title: "High demand right now", body: "The engine is busy for a moment. Please retry shortly or switch models." });
-      } else if (st === 401) {
-        addErrorCard({ title: "Session expired", body: "Please sign in again to continue." });
-      } else if (st === 413) {
-        addErrorCard({ title: "File too large", body: "Please keep each file under 10 MB (max 4 files)." });
-      } else if (err.name === "AbortError") {
-        addErrorCard({ title: "Response took too long", body: "Please try again in a moment or switch to Omni / Omni+." });
-      } else if (rawMsg === "Failed to fetch") {
-        addErrorCard({ title: "Connection issue", body: "Could not reach the Libra server. Check your internet and try again." });
-      } else if (looksRaw || !rawMsg) {
-        addErrorCard({ title: "Temporary server hiccup", body: "Libra hit a brief snag finishing that request. Please try again." });
-      } else {
-        addErrorCard({ title: "Couldn't complete request", body: rawMsg });
-      }
+      const st = err.status || 0, d = err.data || {}, rawMsg = String(err.message || ""), looksRaw = /<!doctype|<html|traceback|exception|error\s*\(/i.test(rawMsg);
+      if (d.code === "daily_limit" || (st === 429 && d.reset_in_seconds)) addErrorCard({ isLimit: true, title: `You've hit your ${d.limit || 15}-message limit`, body: `Come back in about ${formatWait(d.reset_in_seconds || 86400)} for your next slot, or view Plans & Pricing.` });
+      else if (st === 429) addErrorCard({ isLimit: false, title: "High demand right now", body: "The engine is busy for a moment. Tap Retry to try again — this did not count against your daily limit.", onRetry: () => sendToModel(conv, latestUserText, true, liveAtts) });
+      else if (st === 401) addErrorCard({ title: "Session expired", body: "Please sign in again to continue." });
+      else if (st === 413) addErrorCard({ title: "File too large", body: "Please keep each file under 10 MB (max 4 files)." });
+      else if (err.name === "AbortError") addErrorCard({ title: "Response took too long", body: "Please try again in a moment or switch to Omni / Omni+." });
+      else if (rawMsg === "Failed to fetch") addErrorCard({ title: "Connection issue", body: "Could not reach the Libra server. Check your internet and try again." });
+      else if (looksRaw || !rawMsg) addErrorCard({ title: "Temporary server hiccup", body: "Libra hit a brief snag finishing that request. Please try again." });
+      else addErrorCard({ title: "Couldn't complete request", body: rawMsg });
     }
-  } finally {
-    activeAbortCtrl = null; save(); renderHist(); saveResumeState();
-    busy = false; setSendState(false); toBottom();
-    if (pendingUpdate) triggerAutoReload();
-  }
+  } finally { activeAbortCtrl = null; save(); renderHist(); saveResumeState(); busy = false; setSendState(false); toBottom(); if (pendingUpdate) triggerAutoReload(); }
 }
 
 /* ---------- Auto-Update Detector ---------- */
 function hashText(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + "_" + str.length; }
 let baselineHash = null, lastCheckAt = 0;
-function triggerAutoReload() {
-  const lt = Number(sessionStorage.getItem(UPD_TS_KEY) || 0);
-  if (Date.now() - lt < 15000) return;
-  sessionStorage.setItem(UPD_TS_KEY, String(Date.now()));
-  saveResumeState();
-  $("updToast").classList.add("show");
-  setTimeout(() => window.location.reload(), 650);
-}
+function triggerAutoReload() { const lt = Number(sessionStorage.getItem(UPD_TS_KEY) || 0); if (Date.now() - lt < 15000) return; sessionStorage.setItem(UPD_TS_KEY, String(Date.now())); saveResumeState(); $("updToast").classList.add("show"); setTimeout(() => window.location.reload(), 650); }
 async function checkForUpdate() {
-  if (location.protocol !== "http:" && location.protocol !== "https:") return;
-  if (Date.now() - lastCheckAt < 15000) return;
-  lastCheckAt = Date.now();
-  try {
-    const res = await fetch(location.pathname + "?__libra_chk=" + Date.now(), { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
-    if (!res.ok) return;
-    const html = await res.text();
-    if (!html || !html.includes("<title>Libra</title>")) return;
-    const ch = hashText(html);
-    if (!baselineHash) { baselineHash = ch; return; }
-    if (ch !== baselineHash) { if (busy) pendingUpdate = true; else triggerAutoReload(); }
-  } catch (_) {}
+  if (location.protocol !== "http:" && location.protocol !== "https:") return; if (Date.now() - lastCheckAt < 15000) return; lastCheckAt = Date.now();
+  try { const res = await fetch(location.pathname + "?__libra_chk=" + Date.now(), { cache: "no-store", headers: { "Cache-Control": "no-cache" } }); if (!res.ok) return; const html = await res.text(); if (!html || !html.includes("<title>Libra</title>")) return; const ch = hashText(html); if (!baselineHash) { baselineHash = ch; return; } if (ch !== baselineHash) { if (busy) pendingUpdate = true; else triggerAutoReload(); } } catch (_) {}
 }
-setTimeout(checkForUpdate, 1500);
-setInterval(checkForUpdate, 45000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
-addEventListener("focus", () => checkForUpdate());
+setTimeout(checkForUpdate, 1500); setInterval(checkForUpdate, 45000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); }); addEventListener("focus", () => checkForUpdate());
 
-/* ---------- Instant Hydration ---------- */
+/* ---------- Instant Hydration & Auth ---------- */
 function hydrateForUid(uid, displayName) {
-  hydratedUid = uid;
-  const name = displayName || "You";
-  $("uname").textContent = name;
-  $("av").textContent = name.charAt(0).toUpperCase();
+  hydratedUid = uid; const name = displayName || "You"; $("uname").textContent = name; $("av").textContent = name.charAt(0).toUpperCase();
   convs = load(); projects = loadProjects(); interests = loadInterests();
   let savedTheme = "violet"; try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
   applyTheme(savedTheme); renderProjects(); restoreResumeState();
 }
 if (hasAuthHint) { const c = getCachedUser(); if (c && c.uid) hydrateForUid(c.uid, c.name); }
 
-/* ---------- Auth ---------- */
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const app = initializeApp(firebaseConfig), auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {});
-
-let isSignUp = false;
-const lerr = $("lerr");
+let isSignUp = false; const lerr = $("lerr");
 function setAuthMsg(msg, ok = false) { lerr.textContent = msg || ""; lerr.classList.toggle("ok", ok); }
 function mapAuthError(err) {
   const c = err && err.code;
@@ -2090,30 +1628,16 @@ function mapAuthError(err) {
   return err.message || "Authentication failed.";
 }
 $("togglePass").onclick = () => { const p = $("authPass"), s = p.type === "password"; p.type = s ? "text" : "password"; $("togglePass").setAttribute("aria-label", s ? "Hide password" : "Show password"); };
-$("toggleAuthMode").onclick = () => {
-  isSignUp = !isSignUp;
-  $("authSubmit").textContent = isSignUp ? "Create account" : "Sign in";
-  $("authSub").textContent = isSignUp ? "Create your Libra account." : "Sign in to start weighing decisions.";
-  $("toggleAuthMode").textContent = isSignUp ? "Already have an account? Sign in" : "Create an account";
-  $("authPass").setAttribute("autocomplete", isSignUp ? "new-password" : "current-password");
-  setAuthMsg("");
-};
-$("forgotPass").onclick = async () => {
-  const email = $("authEmail").value.trim();
-  if (!email) { setAuthMsg("Enter your email address above first."); $("authEmail").focus(); return; }
-  try { await sendPasswordResetEmail(auth, email); setAuthMsg("Password reset link sent to " + email + ".", true); }
-  catch (err) { setAuthMsg(mapAuthError(err)); }
-};
+$("toggleAuthMode").onclick = () => { isSignUp = !isSignUp; $("authSubmit").textContent = isSignUp ? "Create account" : "Sign in"; $("authSub").textContent = isSignUp ? "Create your Libra account." : "Sign in to start weighing decisions."; $("toggleAuthMode").textContent = isSignUp ? "Already have an account? Sign in" : "Create an account"; $("authPass").setAttribute("autocomplete", isSignUp ? "new-password" : "current-password"); setAuthMsg(""); };
+$("forgotPass").onclick = async () => { const email = $("authEmail").value.trim(); if (!email) { setAuthMsg("Enter your email address above first."); $("authEmail").focus(); return; } try { await sendPasswordResetEmail(auth, email); setAuthMsg("Password reset link sent to " + email + ".", true); } catch (err) { setAuthMsg(mapAuthError(err)); } };
 $("authForm").onsubmit = async (e) => {
-  e.preventDefault(); setAuthMsg("");
-  const email = $("authEmail").value.trim(), pass = $("authPass").value;
+  e.preventDefault(); setAuthMsg(""); const email = $("authEmail").value.trim(), pass = $("authPass").value;
   if (!email) { setAuthMsg("Please enter your email address."); $("authEmail").focus(); return; }
   if (!pass) { setAuthMsg("Please enter your password."); $("authPass").focus(); return; }
   if (isSignUp && pass.length < 6) { setAuthMsg("Password must be at least 6 characters."); $("authPass").focus(); return; }
   $("authSubmit").disabled = true; $("google").disabled = true;
   try { if (isSignUp) await createUserWithEmailAndPassword(auth, email, pass); else await signInWithEmailAndPassword(auth, email, pass); }
-  catch (err) { setAuthMsg(mapAuthError(err)); }
-  finally { $("authSubmit").disabled = false; $("google").disabled = false; }
+  catch (err) { setAuthMsg(mapAuthError(err)); } finally { $("authSubmit").disabled = false; $("google").disabled = false; }
 };
 onAuthStateChanged(auth, (u) => {
   user = u; authResolved = true; resolveAuthReady(u);
@@ -2126,8 +1650,7 @@ onAuthStateChanged(auth, (u) => {
     fetchMemories(true);
   } else {
     try { localStorage.removeItem(AUTH_HINT_KEY); localStorage.removeItem(LAST_USER_KEY); } catch (_) {}
-    hydratedUid = null; memories = []; memLoaded = false; memError = "";
-    clearTimeout(memRefreshTimer); clearInterval(liveMarketTimer); stopSpeaking();
+    hydratedUid = null; memories = []; memLoaded = false; memError = ""; clearTimeout(memRefreshTimer); clearInterval(liveMarketTimer); stopSpeaking();
     convs = []; activeId = null; renderHist(); $("login").classList.remove("hidden");
   }
 });
@@ -2135,9 +1658,7 @@ $("google").onclick = async () => {
   setAuthMsg(""); const provider = new GoogleAuthProvider(); $("google").disabled = true;
   try { await signInWithPopup(auth, provider); }
   catch (err) {
-    if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
-      try { await signInWithRedirect(auth, provider); return; } catch (e2) { err = e2; }
-    }
+    if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") { try { await signInWithRedirect(auth, provider); return; } catch (e2) { err = e2; } }
     if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
     setAuthMsg(mapAuthError(err));
   } finally { $("google").disabled = false; }
@@ -2145,55 +1666,27 @@ $("google").onclick = async () => {
 $("signout").onclick = () => {
   try { localStorage.removeItem(AUTH_HINT_KEY); localStorage.removeItem(LAST_USER_KEY); localStorage.removeItem(resumeKey()); } catch (_) {}
   pendingUpdate = false; clearInterval(liveMarketTimer); stopSpeaking();
-  signOut(auth).then(() => {
-    hydratedUid = null; viewFilter = "all"; convs = []; activeId = null; memories = []; memLoaded = false; memError = "";
-    pendingAtts = []; renderAttPreview(); clearTimeout(memRefreshTimer); showHero(); renderHist();
-  });
+  signOut(auth).then(() => { hydratedUid = null; viewFilter = "all"; convs = []; activeId = null; memories = []; memLoaded = false; memError = ""; pendingAtts = []; renderAttPreview(); clearTimeout(memRefreshTimer); showHero(); renderHist(); });
 };
+if (!hasAuthHint) { let savedTheme = "violet"; try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {} applyTheme(savedTheme); document.documentElement.style.setProperty("--tilt", "-5deg"); renderHist(); setGreeting(); }
 
-if (!hasAuthHint) {
-  let savedTheme = "violet"; try { savedTheme = localStorage.getItem(themeKey()) || "violet"; } catch (_) {}
-  applyTheme(savedTheme); document.documentElement.style.setProperty("--tilt", "-5deg");
-  renderHist(); setGreeting();
-}
 /* ---------- Installable PWA (Service Worker + Smart Install Button) ---------- */
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 }
-
 let deferredInstallPrompt = null;
 const installBtn = $("navInstall");
 const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
 if (installBtn && !isStandalone) {
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    installBtn.classList.remove("hidden");
-  });
-
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; installBtn.classList.remove("hidden"); });
   if (isIos) installBtn.classList.remove("hidden");
-
   installBtn.onclick = async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      if (choice && choice.outcome === "accepted") installBtn.classList.add("hidden");
-    } else if (isIos) {
-      alert('To install Libra on iPhone/iPad:\n1. Tap the Share icon at the bottom of Safari\n2. Tap "Add to Home Screen"\n3. Tap "Add"');
-    }
+    if (deferredInstallPrompt) { deferredInstallPrompt.prompt(); const c = await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; if (c && c.outcome === "accepted") installBtn.classList.add("hidden"); }
+    else if (isIos) alert('To install Libra on iPhone/iPad:\n1. Tap the Share icon at the bottom of Safari\n2. Tap "Add to Home Screen"\n3. Tap "Add"');
   };
-
-  window.addEventListener("appinstalled", () => {
-    deferredInstallPrompt = null;
-    installBtn.classList.add("hidden");
-  });
-}  
+  window.addEventListener("appinstalled", () => { deferredInstallPrompt = null; installBtn.classList.add("hidden"); });
+}
 </script>
 </body>
 </html>
-  

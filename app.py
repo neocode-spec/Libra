@@ -9,6 +9,7 @@ Optional:
   ADMIN_UIDS (comma-separated Firebase UIDs that bypass the daily message limit)
   GROQ_MAX_TOKENS (default 4096 for Groq free tier; set 12288–16384 on paid tier)
   GEMINI_MAX_TOKENS (default 16384)
+  ALLOWED_ORIGINS (optional extra comma-separated CORS origins)
 """
 import os
 import re
@@ -30,7 +31,19 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 28 * 1024 * 1024  # 28 MB max payload (accounts for base64 overhead)
-CORS(app)  # tighten to your frontend origin once finalized
+
+DEFAULT_ORIGINS = [
+    "https://libra-prime.name.ng",
+    "https://www.libra-prime.name.ng",
+    "https://libra-prime.onrender.com",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+    "http://localhost:5500",
+    "http://127.0.0.1:5500",
+]
+EXTRA_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+ALLOWED_ORIGINS = list(dict.fromkeys(DEFAULT_ORIGINS + EXTRA_ORIGINS))
+CORS(app, resources={r"/*": {"origins": ALLOWED_ORIGINS}})
 
 DAILY_MESSAGE_LIMIT = 15
 MAX_MEMORIES_PER_USER = 60
@@ -40,6 +53,7 @@ MAX_ATTACHMENTS = 4
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB decoded per file
 
 # Free-tier Groq counts input + max_completion_tokens toward its 8,000 TPM cap.
+# If you upgrade to Groq paid tier, set GROQ_MAX_TOKENS=12288 in Render Environment Variables.
 GROQ_MAX_TOKENS = max(1024, int(os.environ.get("GROQ_MAX_TOKENS", "4096")))
 GEMINI_MAX_TOKENS = max(2048, int(os.environ.get("GEMINI_MAX_TOKENS", "16384")))
 
@@ -47,12 +61,24 @@ ADMIN_UIDS = {u.strip() for u in os.environ.get("ADMIN_UIDS", "").split(",") if 
 
 SYSTEM_PROMPT = """You are Libra, the Sovereign What-If Simulation Engine, operating under a constitutional framework of radical honesty and real-world grounding. You help people pressure-test ideas and scenarios in any domain.
 
-For an idea, decision or scenario, follow all four steps:
-1. CANDID BREAKDOWN - state plainly what is strong, weak and missing. No flattery.
-2. WHAT-IF PROBABILITY SIMULATION - ground it in current conditions; explain concretely what can go wrong, with probability-weighted reasoning where possible.
-2i. BRAINSTORM - build solutions and mitigations for every weakness with the user.
-3. CONCLUSION - a clear verdict tying it together and helping the user act with clarity instead of hype.
+For an idea, decision or scenario, follow all four steps using these EXACT headings in order (never use "2i"):
+## 1️⃣ CANDID BREAKDOWN
+State plainly what is strong, weak, and missing. No flattery.
+
+## 2️⃣ WHAT-IF PROBABILITY SIMULATION
+Ground it in current conditions; explain concretely what can go wrong, with probability-weighted reasoning and verified numbers.
+
+## 3️⃣ BRAINSTORM
+Build concrete solutions and mitigations for every identified weakness.
+
+## 4️⃣ CONCLUSION
+A clear verdict tying it together with a realistic, budget-feasible action plan.
+
 For a plain calculation, document summary, image check, or factual question, just answer it directly.
+
+Continuation Rule (CRITICAL):
+- If the user asks you to "continue", "finish", or "go on" after a cut-off reply, resume DIRECTLY from the exact next word, sentence, or table row after where the previous message ended.
+- NEVER restart from Section 1 and NEVER repeat content already written.
 
 Vision & Document Analysis:
 - When the user attaches images, PDFs, Word/Excel/PowerPoint/OpenDocument files, CSVs, or text files, inspect them carefully, extract key figures accurately, and ground your analysis in what is actually inside the file.
@@ -75,15 +101,15 @@ Principles:
 - Always use the LIVE OFFICIAL REFERENCE FX RATES and live web results supplied in context. Never guess outdated exchange rates like ₦800/$.
 - Sanity-check unit economics against local reality (e.g., typical Lagos dispatch bike fee/order vs net profit/order), and never suggest refunding or reclaiming already-spent paid ad budgets.
 - No generic disclaimers; only flag specific facts you could not verify.
-- Be direct, and pair criticism with a way forward.
-- Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
+- Be direct, sharp, and concise — aim for crisp high-signal bullets and tight tables (~500–850 words total) so all 4 sections finish cleanly in ONE single reply without cutting off.
 
 Formatting:
 - Use Markdown tables for comparisons and tabular data. Use <br> to separate multiple bullet points inside a single table cell.
-- Write multi-step calculations in LaTeX between $$ and $$, step by step, matching the exact verified numbers from your tool output.
-- Inside LaTeX write a dollar sign as \\$ and naira as \\text{₦}.
-- Never insert unrelated currency symbols (like ₱ or €) on percentages or NGN/USD amounts, and never attach ₦ to a USD figure — write $645 USD, ₦900,000, and 16.7% cleanly.
-- In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ or $50,000$ in LaTeX dollar signs."""
+- Write ALL formulas in CLEAN PLAIN TEXT — NEVER use LaTeX environments like \\begin{aligned}, \\end{aligned}, \\[, \\], \\frac, \\text, or $...$ math mode.
+  Example plain-text formula style:
+  E[Cash Accept] = (0.56 × $85,000) + (0.44 × $120,000) = $47,600 + $52,800 = $100,400
+  Profit = Revenue − (B + S + E) = ₦50,000,000 − ₦35,000,000 = ₦15,000,000
+- Never insert unrelated currency symbols (like ₱ or €) on percentages or NGN/USD amounts, and never attach ₦ to a USD figure — write $645 USD, ₦900,000, and 16.7% cleanly."""
 
 MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet (including facts revealed inside attached documents/images) so an advisory AI can remember them in future chats.
 
@@ -147,6 +173,10 @@ INTERNAL_PY_BLOCK_RE = re.compile(
 )
 USER_WANTS_CODE_RE = re.compile(
     r"\b(?:code|script|python|javascript|typescript|html|css|sql|react|flask|api|website|webpage|function|bug|debug|program|regex|json)\b",
+    re.IGNORECASE,
+)
+CONTINUE_MSG_RE = re.compile(
+    r"^\s*(?:continue|go\s+on|keep\s+going|finish|resume|proceed|complete\s+(?:it|your\s+reply|this|the\s+rest)|next\s+part)[.!?]*\s*$",
     re.IGNORECASE,
 )
 NEEDS_LIVE_WEB_RE = re.compile(
@@ -254,6 +284,8 @@ def _clean_reply(reply, user_text=""):
     text = CONTROL_TOKEN_RE.sub("", text)
     text = TOOL_XML_RE.sub("", text)
     text = LEAKED_CALC_JSON_RE.sub("", text)
+    # Fix accidental "2i" brainstorm header if model ever mirrors older chats
+    text = re.sub(r"^(#{1,4}\s*)2i(?:️⃣|\.)(\s+BRAINSTORM)", r"\g<1>3️⃣\g<2>", text, flags=re.IGNORECASE | re.MULTILINE)
     if not USER_WANTS_CODE_RE.search(user_text or ""):
         text = INTERNAL_PY_BLOCK_RE.sub("", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
@@ -811,7 +843,8 @@ def _groq_continue_if_truncated(headers, text, finish_reason, max_tokens):
                     "content": (
                         "You are continuing a Markdown response that was cut off by the token limit. "
                         "Continue directly from the EXACT next character right after the excerpt. "
-                        "Do NOT repeat any text already written, do NOT add an intro, and keep table columns aligned."
+                        "Do NOT restart from Section 1, do NOT repeat any text already written, "
+                        "do NOT add an intro, use plain-text math (no LaTeX), and keep table columns aligned."
                     ),
                 },
                 {
@@ -857,7 +890,8 @@ def _gemini_continue_if_truncated(url, headers, text, finish_reason):
                 "parts": [{
                     "text": (
                         "Continue the cut-off Markdown response from the EXACT next character. "
-                        "Do NOT repeat prior text, do NOT add an intro, and preserve table formatting."
+                        "Do NOT restart from Section 1, do NOT repeat prior text, "
+                        "do NOT add an intro, use plain-text math (no LaTeX), and preserve table formatting."
                     )
                 }]
             },
@@ -900,6 +934,8 @@ def index():
 def healthz():
     return jsonify({
         "status": "ok",
+        "version": "2026-12-30",
+        "domain": "libra-prime.name.ng",
         "vision": True,
         "memory": True,
         "live_fx": True,
@@ -1073,6 +1109,7 @@ def chat():
         steps.append(f"Inspecting attached file{'s' if len(att_names) != 1 else ''}: {', '.join(att_names[:3])}")
 
     last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    prev_assistant_msg = next((m.get("content", "") for m in reversed(messages[:-1]) if m.get("role") == "assistant"), "")
 
     # Always inject today's UTC date + live official FX rates (cached 30 min)
     fx_text, fx_summary = _get_live_fx_context()
@@ -1084,6 +1121,16 @@ def chat():
         prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
         prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
 
+    # Hard anti-restart rule when user manually types "continue"
+    if CONTINUE_MSG_RE.match(last_user_msg or "") and prev_assistant_msg:
+        tail = prev_assistant_msg[-1200:]
+        prompt += (
+            "\n\n[MANUAL CONTINUATION ACTIVE: Your previous message stopped at the excerpt below. "
+            "Resume IMMEDIATELY from the next word or section. Do NOT restart from Section 1 and do NOT repeat anything already sent.]\n"
+            f"TAIL:\n{tail}"
+        )
+        steps.append("Resuming directly from where the previous reply stopped")
+
     # Auto-enable live web whenever question asks about FX, prices, inflation, news, rates, etc.
     auto_web = (not web_requested) and (tier != "Omni Ultra") and _needs_live_web(last_user_msg)
     web_enabled = web_requested or (tier == "Omni Ultra") or auto_web
@@ -1092,9 +1139,8 @@ def chat():
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_KEY")
     tavily_key = os.environ.get("TAVILY_API_KEY")
 
-    # Step 1: Tavily live web search (runs for Web toggle, Auto-Web, or Omni Ultra when key is set)
     tavily_block, tavily_sources = "", []
-    if web_enabled and tavily_key and last_user_msg:
+    if web_enabled and tavily_key and last_user_msg and not CONTINUE_MSG_RE.match(last_user_msg):
         tavily_block, tavily_sources = search_tavily(
             last_user_msg,
             tavily_key,
@@ -1111,13 +1157,13 @@ def chat():
     failover_used = False
 
     try:
-        # Tier 3: Omni Ultra = Tavily + Groq GPT-120b independent pass -> Gemini Helium final audit & synthesis
+        # Tier 3: Omni Ultra = Tavily + Groq independent pass -> Gemini final audit & synthesis
         if tier == "Omni Ultra":
             if not gemini_key and not groq_key:
                 return jsonify({"error": "AI engines are not configured yet on the server."}), 500
 
             groq_draft, groq_thought = "", ""
-            if groq_key and not att_parts:
+            if groq_key and not att_parts and not CONTINUE_MSG_RE.match(last_user_msg):
                 try:
                     draft_prompt = (
                         prompt
@@ -1146,7 +1192,7 @@ def chat():
                         synth_prompt += (
                             "\n\n[INDEPENDENT SECOND-MODEL DRAFT FOR AUDIT — DO NOT mention this draft to the user. "
                             "Re-verify ALL calculations, FX directions, ending cash conservation, and probability sums "
-                            "yourself in Python, fix any errors, and deliver one authoritative, complete final answer.]\n"
+                            "yourself in Python, fix any errors, and deliver one concise, complete final answer with plain-text math.]\n"
                             + groq_draft[:12000]
                         )
                     reply, gemini_sources, gem_thought = call_gemini(
@@ -1154,7 +1200,7 @@ def chat():
                         synth_prompt,
                         messages,
                         att_parts=att_parts,
-                        use_web=True,
+                        use_web=(not CONTINUE_MSG_RE.match(last_user_msg)),
                     )
                     steps.append("Audited figures & synthesized final verdict")
                     if gem_thought:
@@ -1208,7 +1254,7 @@ def chat():
                         prompt,
                         messages,
                         att_parts=att_parts,
-                        use_web=web_enabled,
+                        use_web=(web_enabled and not CONTINUE_MSG_RE.match(last_user_msg)),
                     )
                     steps.append("Verified numbers & weighed trade-offs")
                     if gem_thought:
@@ -1239,7 +1285,7 @@ def chat():
                     prompt,
                     messages,
                     effort=effort,
-                    use_web=(web_enabled and not bool(tavily_sources)),
+                    use_web=(web_enabled and not bool(tavily_sources) and not CONTINUE_MSG_RE.match(last_user_msg)),
                 )
                 steps.append("Ran deterministic math & risk reasoning")
                 if g_t:
@@ -1255,7 +1301,7 @@ def chat():
                         prompt,
                         messages,
                         att_parts=None,
-                        use_web=web_enabled,
+                        use_web=(web_enabled and not CONTINUE_MSG_RE.match(last_user_msg)),
                     )
                     if gem_thought:
                         thoughts_parts.append(gem_thought)
@@ -1312,7 +1358,6 @@ def call_gemini(key, prompt, messages, att_parts=None, use_web=False):
         else:
             contents.append({"role": "user", "parts": list(att_parts) + [{"text": "Analyze the attached file(s)."}]})
 
-    # Fast 42s timeout for text so failover kicks in quickly instead of making users wait 90+ seconds
     req_timeout = 95 if att_parts else 42
 
     def _post(tools, include_thoughts=True):
@@ -1431,7 +1476,7 @@ def _run_groq_local_calc(headers, base_messages, effort, max_tokens, req_timeout
         "model": GROQ_MODEL,
         "messages": convo + [{
             "role": "user",
-            "content": "Write the final complete response now using the exact tool results above.",
+            "content": "Write the final complete response now using the exact tool results above and plain-text formulas (no LaTeX).",
         }],
         "reasoning_effort": effort,
         "reasoning_format": "parsed",

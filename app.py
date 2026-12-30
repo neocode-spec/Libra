@@ -61,7 +61,10 @@ Vision & Document Analysis:
 Math & Financial Accuracy (MANDATORY):
 - NEVER compute powers, exponents, compound interest, annuities, roots, logarithms, FX conversions, NPV/IRR, amortization, break-even points, multi-step arithmetic, differences, percentages, or table totals mentally.
 - ALWAYS run Python code (code_interpreter / code_execution) or the calculate tool silently to verify EVERY numerical calculation BEFORE writing your reply.
-- For probability simulations and scenario tables: verify EVERY scenario row, confirm all probability weights sum to EXACTLY 100%, and compute every expected value and column total in Python. Never verify only the base case and estimate the remaining rows mentally.
+- For probability simulations and scenario tables: verify EVERY scenario row, confirm all probability weights sum to EXACTLY 100%, compute multi-period cumulative event probabilities correctly (e.g., 1 - (1 - p)^k across k asset-months), and compute every expected value and column total in Python.
+- Ending cash conservation check: Ending Total Cash MUST equal Starting Total Cash + Total Net Cash Profit - Capital Outlays - Expected Losses, including ALL currency holdings (local cash + FX-equivalent value).
+- FX direction check: If a user HOLDS USD (or EUR/GBP) and Naira devalues by X%, the Naira value of that FX position INCREASES by ~X% (never decreases). Never drop the held USD/FX principal out of ending cash totals.
+- Budget feasibility check: In your final Action Plan, verify that combined allocations (e.g., ad spend + FX hedge + cash buffer) do NOT exceed the user's stated starting capital.
 - NEVER print, quote, or leak your internal verification Python scripts, tool calls, or raw JSON/control text into the final reply unless the user explicitly asked you to write code.
 - Keep full precision for all intermediate values (like monthly rates r = i/12 and (1+r)^n); only round final displayed values at the very end, and state if you rounded.
 - Copy the verified numbers consistently across every table, formula, breakdown, and takeaway.
@@ -70,6 +73,7 @@ Math & Financial Accuracy (MANDATORY):
 Principles:
 - Never fabricate statistics, sources or events. If uncertain, say so.
 - Always use the LIVE OFFICIAL REFERENCE FX RATES and live web results supplied in context. Never guess outdated exchange rates like ₦800/$.
+- Sanity-check unit economics against local reality (e.g., typical Lagos dispatch bike fee/order vs net profit/order), and never suggest refunding or reclaiming already-spent paid ad budgets.
 - No generic disclaimers; only flag specific facts you could not verify.
 - Be direct, and pair criticism with a way forward.
 - Keep responses tight and concise enough to finish cleanly in one reply unless the user asks for deep detail.
@@ -78,6 +82,7 @@ Formatting:
 - Use Markdown tables for comparisons and tabular data. Use <br> to separate multiple bullet points inside a single table cell.
 - Write multi-step calculations in LaTeX between $$ and $$, step by step, matching the exact verified numbers from your tool output.
 - Inside LaTeX write a dollar sign as \\$ and naira as \\text{₦}.
+- Never insert unrelated currency symbols (like ₱ or €) on percentages or NGN/USD amounts, and never attach ₦ to a USD figure — write $645 USD, ₦900,000, and 16.7% cleanly.
 - In normal sentences and table cells, write standalone currency amounts plainly like ₦50,000, N50k, or $500 — NEVER wrap a standalone price tag like $N50k$ or $50,000$ in LaTeX dollar signs."""
 
 MEMORY_EXTRACT_PROMPT = """You extract durable, useful long-term facts about the USER from a conversation snippet (including facts revealed inside attached documents/images) so an advisory AI can remember them in future chats.
@@ -144,7 +149,6 @@ USER_WANTS_CODE_RE = re.compile(
     r"\b(?:code|script|python|javascript|typescript|html|css|sql|react|flask|api|website|webpage|function|bug|debug|program|regex|json)\b",
     re.IGNORECASE,
 )
-# Automatically trigger live web search when user asks about real-world, time-sensitive facts
 NEEDS_LIVE_WEB_RE = re.compile(
     r"\b(?:exchange\s+rate|fx|usd|ngn|eur|gbp|dollar|naira|inflation|interest\s+rate|cbn|mpr|t-?bill|"
     r"treasury|diesel|fuel|petrol|pms|price|prices|cost\s+today|market|ngx|stock|stocks|share|shares|"
@@ -1102,8 +1106,8 @@ def chat():
                     if groq_draft:
                         synth_prompt += (
                             "\n\n[INDEPENDENT SECOND-MODEL DRAFT FOR AUDIT — DO NOT mention this draft to the user. "
-                            "Re-verify ALL calculations, percentages, and probability sums yourself in Python, "
-                            "fix any errors, and deliver one authoritative, complete final answer.]\n"
+                            "Re-verify ALL calculations, FX directions, ending cash conservation, and probability sums "
+                            "yourself in Python, fix any errors, and deliver one authoritative, complete final answer.]\n"
                             + groq_draft[:12000]
                         )
                     reply, gemini_sources = call_gemini(

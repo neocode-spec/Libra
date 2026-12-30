@@ -79,7 +79,7 @@ Build concrete solutions and mitigations for every identified weakness.
 ## 4️⃣ CONCLUSION
 A clear verdict tying it together with a realistic, budget-feasible action plan.
 
-For a plain calculation, document summary, image check, or factual question, just answer it directly.
+For a plain calculation, coding task, website build, document draft, spreadsheet layout, slide outline, image check, or factual question, deliver it directly and thoroughly.
 
 Continuation Rule (CRITICAL):
 - If the user asks you to "continue", "finish", or "go on" after a cut-off reply, resume DIRECTLY from the exact next word, sentence, or table row after where the previous message ended.
@@ -109,7 +109,7 @@ Principles:
 - Be direct, sharp, and concise — aim for crisp high-signal bullets and tight tables (~500–850 words total) so all 4 sections finish cleanly in ONE single reply without cutting off.
 
 Formatting:
-- Use Markdown tables for comparisons and tabular data. Use <br> to separate multiple bullet points inside a single table cell.
+- Use Markdown tables for comparisons and tabular data (users can export any table straight to Excel/CSV, Word, or PDF). Use <br> to separate multiple bullet points inside a single table cell.
 - Write ALL formulas in CLEAN PLAIN TEXT — NEVER use LaTeX environments like \\begin{aligned}, \\end{aligned}, \\[, \\], \\frac, \\text, or $...$ math mode.
   Example plain-text formula style:
   E[Cash Accept] = (0.56 × $85,000) + (0.44 × $120,000) = $47,600 + $52,800 = $100,400
@@ -184,7 +184,6 @@ CONTINUE_MSG_RE = re.compile(
     r"^\s*(?:continue|go\s+on|keep\s+going|finish|resume|proceed|complete\s+(?:it|your\s+reply|this|the\s+rest)|next\s+part)[.!?]*\s*$",
     re.IGNORECASE,
 )
-# Global live-web trigger keywords covering US, UK, EU, Asia, Africa & global macro markets
 NEEDS_LIVE_WEB_RE = re.compile(
     r"\b(?:exchange\s+rate|fx|forex|usd|eur|gbp|jpy|cad|aud|inr|ngn|ghs|kes|zar|cny|sgd|aed|"
     r"dollar|euro|pound|yen|rupee|naira|inflation|cpi|gdp|interest\s+rate|fed|fomc|ecb|boe|rbi|cbn|sarb|mpr|"
@@ -192,7 +191,7 @@ NEEDS_LIVE_WEB_RE = re.compile(
     r"s&p|nasdaq|dow|ftse|nikkei|ngx|stock|stocks|equity|equities|share|shares|etf|crypto|bitcoin|btc|"
     r"eth|solana|gold|silver|brent|wti|oil|news|latest|current|currently|today|right\s+now|this\s+week|"
     r"this\s+month|this\s+year|2025|2026|2027|tax\s+rate|vat|gst|corporate\s+tax|capital\s+gains|"
-    r"regulation|law|policy|tariff|salary\s+range|benchmark|valuation|mortgage|rent)\b",
+    r"regulation|law|policy|tariff|salary\s+range|benchmark|valuation|mortgage|rent|gdpr|ico|soc\s*2)\b",
     re.IGNORECASE,
 )
 VENDOR_SCRUB_RE = re.compile(
@@ -347,7 +346,7 @@ def _friendly_upstream_error(resp, data, fallback_msg):
     if status == 429:
         return UpstreamError("Libra is handling high demand right now. Please retry in a moment.", 429)
     if status == 413:
-        return UpstreamError("Your message or attached file is too large. Please try a smaller file or shorter chat.", 413)
+        return UpstreamError("This prompt exceeded the quick engine's capacity limit. Please retry or switch to Omni.", 413)
     if status >= 500:
         return UpstreamError("The AI engine is temporarily busy. Please try again in a moment.", 503)
     if status == 400:
@@ -455,10 +454,9 @@ def _get_live_fx_context():
                 summary = f"Loaded live global FX benchmarks ({today_str})"
                 fx_text = (
                     f"Today's date (UTC): {today_str}.\n"
-                    f"LIVE GLOBAL REFERENCE FX RATES (official mid-market feed retrieved {today_str}; "
-                    f"for economies with parallel FX markets, street/commercial rates may differ): "
+                    f"LIVE GLOBAL REFERENCE FX RATES ({today_str}): "
                     + " | ".join(pairs)
-                    + ". Always use these exact current rates instead of outdated memorized rates."
+                    + ". Use these exact current rates instead of memorized rates."
                 )
     except Exception as e:
         app.logger.warning("FX context refresh skipped: %s", e)
@@ -471,7 +469,7 @@ def _get_live_fx_context():
 
 
 # ---------- Tavily Live Web Search ----------
-def search_tavily(query, tavily_key, advanced=False, max_results=6):
+def search_tavily(query, tavily_key, advanced=False, max_results=5):
     q = (query or "").strip()[:380]
     if not tavily_key or not q:
         return "", []
@@ -498,14 +496,14 @@ def search_tavily(query, tavily_key, advanced=False, max_results=6):
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         lines = [f"LIVE WEB RESULTS (retrieved {today}):"]
         if data.get("answer"):
-            lines.append(f"Summary: {str(data['answer']).strip()[:600]}")
+            lines.append(f"Summary: {str(data['answer']).strip()[:420]}")
         sources = []
         for idx, r in enumerate(results[:max_results], start=1):
             if not isinstance(r, dict):
                 continue
-            title = str(r.get("title") or "Source").strip()[:140]
+            title = str(r.get("title") or "Source").strip()[:120]
             url = str(r.get("url") or "").strip()
-            snippet = re.sub(r"\s+", " ", str(r.get("content") or "")).strip()[:420]
+            snippet = re.sub(r"\s+", " ", str(r.get("content") or "")).strip()[:280]
             lines.append(f"[{idx}] {title} ({url})\n{snippet}")
             if url.startswith(("https://", "http://")):
                 sources.append({"title": title, "url": url})
@@ -965,9 +963,10 @@ def index():
 def healthz():
     return jsonify({
         "status": "ok",
-        "version": "2026-12-30-global",
+        "version": "2026-12-30-global-v2",
         "domain": "libra-prime.name.ng",
         "global_fx": True,
+        "failover_413": True,
         "vision": True,
         "memory": True,
         "auto_web": True,
@@ -1141,7 +1140,6 @@ def chat():
     last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
     prev_assistant_msg = next((m.get("content", "") for m in reversed(messages[:-1]) if m.get("role") == "assistant"), "")
 
-    # Always inject today's UTC date + live global FX reference rates (cached 30 min)
     fx_text, fx_summary = _get_live_fx_context()
     prompt = SYSTEM_PROMPT + "\n\n" + fx_text
     if fx_summary:
@@ -1151,7 +1149,6 @@ def chat():
         prompt += "\n\nKnown context about this user (use naturally when relevant; don't force it):\n"
         prompt += "\n".join(f"- {f}" for f in existing_facts[-MAX_MEMORIES_PER_USER:])
 
-    # Hard anti-restart rule when user manually types "continue"
     if CONTINUE_MSG_RE.match(last_user_msg or "") and prev_assistant_msg:
         tail = prev_assistant_msg[-1200:]
         prompt += (
@@ -1161,7 +1158,6 @@ def chat():
         )
         steps.append("Resuming directly from where the previous reply stopped")
 
-    # Auto-enable live web whenever question asks about global FX, prices, inflation, news, rates, stocks, etc.
     auto_web = (not web_requested) and (tier != "Omni Ultra") and _needs_live_web(last_user_msg)
     web_enabled = web_requested or (tier == "Omni Ultra") or auto_web
 
@@ -1175,7 +1171,7 @@ def chat():
             last_user_msg,
             tavily_key,
             advanced=(tier == "Omni Ultra"),
-            max_results=6,
+            max_results=5,
         )
         if tavily_block:
             prompt += f"\n\n{tavily_block}\nCite dates/sources plainly when referencing these live web facts."
@@ -1185,6 +1181,7 @@ def chat():
     used_model = GROQ_MODEL
     gemini_sources = []
     failover_used = False
+    failover_statuses = (413, 429, 502, 503, 504)  # includes 413 TPM cap!
 
     try:
         # Tier 3: Omni Ultra = Tavily + Groq independent pass -> Gemini final audit & synthesis
@@ -1243,10 +1240,10 @@ def chat():
                     used_model = " + ".join(engines)
                 except UpstreamError as e:
                     has_binary = any("inline_data" in p for p in att_parts)
-                    if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
+                    if not has_binary and groq_key and e.status_code in failover_statuses:
                         app.logger.warning("Omni Ultra Gemini failover -> Groq (%s)", e.status_code)
                         failover_used = True
-                        steps.append("Primary synthesizer timed out — switched to backup engine")
+                        steps.append("Primary synthesizer busy — switched seamlessly to backup")
                         if groq_draft:
                             reply = groq_draft
                         else:
@@ -1292,7 +1289,7 @@ def chat():
                     used_model = GEMINI_MODEL + (" + tavily" if tavily_sources else "")
                 except UpstreamError as e:
                     has_binary = any("inline_data" in p for p in att_parts)
-                    if not has_binary and groq_key and e.status_code in (429, 502, 503, 504):
+                    if not has_binary and groq_key and e.status_code in failover_statuses:
                         app.logger.warning("Omni failover -> Omni+ (%s)", e.status_code)
                         failover_used = True
                         steps.append("Primary engine slow — switched seamlessly to backup")
@@ -1303,7 +1300,7 @@ def chat():
                     else:
                         raise
 
-        # Tier 2: Omni+ — silent failover to Gemini if Groq rate-limits or hiccups
+        # Tier 2: Omni+ — silent failover to Gemini on 413 TPM cap, 429, or 5xx
         else:
             if not groq_key and not gemini_key:
                 return jsonify({"error": "Chat engine is not configured yet on the server."}), 500
@@ -1322,10 +1319,10 @@ def chat():
                     thoughts_parts.append(g_t)
                 used_model = GROQ_MODEL + (" + tavily" if tavily_sources else "")
             except UpstreamError as e:
-                if gemini_key and e.status_code in (429, 502, 503, 504):
+                if gemini_key and e.status_code in failover_statuses:
                     app.logger.warning("Omni+ failover -> Omni (%s)", e.status_code)
                     failover_used = True
-                    steps.append("Primary engine busy — switched seamlessly to backup")
+                    steps.append("Switched automatically to expanded-context engine")
                     reply, gemini_sources, gem_thought = call_gemini(
                         gemini_key,
                         prompt,
